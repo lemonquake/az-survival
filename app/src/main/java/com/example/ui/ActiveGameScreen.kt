@@ -276,17 +276,7 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
                 viewModel.groundSpellPools.forEach { pool ->
                     val px = pool.x - viewModel.playerX + centerScreenX
                     val py = pool.y - viewModel.playerY + centerScreenY
-                    drawCircle(
-                        color = pool.color.copy(alpha = 0.25f),
-                        radius = pool.radius,
-                        center = Offset(px, py)
-                    )
-                    drawCircle(
-                        color = pool.color,
-                        radius = pool.radius,
-                        center = Offset(px, py),
-                        style = Stroke(2.5f)
-                    )
+                    drawAnimatedSpellPool(pool, px, py, viewModel.tickTimerCycle)
                 }
             }
 
@@ -1423,5 +1413,363 @@ fun RowColumnScope(
         verticalAlignment = valignment,
         content = content
     )
+}
+
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnimatedSpellPool(
+    pool: com.example.model.GroundSpellPool,
+    px: Float,
+    py: Float,
+    tickTimer: Float
+) {
+    val radius = pool.radius
+    val sourceId = pool.sourceId
+    val ageMs = System.currentTimeMillis() - pool.creationTime
+    val lifePercent = (1f - (ageMs.toFloat() / pool.lifeSpanMs.toFloat())).coerceIn(0f, 1f)
+    
+    // Outer glow for all spells (fading over life)
+    drawCircle(
+        color = pool.color.copy(alpha = 0.08f * lifePercent),
+        radius = radius * 1.2f,
+        center = Offset(px, py)
+    )
+
+    when (sourceId) {
+        "void_rift" -> {
+            // 1. VOID RIFT: Menacing dark vortex / black hole
+            val rotation = (tickTimer * -80f) % 360f
+            // Draw central vacuum core
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.Black, Color(0xFF1A0033), Color(0x00aa00ff)),
+                    center = Offset(px, py),
+                    radius = radius
+                ),
+                radius = radius,
+                center = Offset(px, py)
+            )
+            // Rotating vortex arms
+            withTransform({
+                translate(px, py)
+                rotate(rotation)
+            }) {
+                val path = Path().apply {
+                    moveTo(0f, 0f)
+                    cubicTo(-radius * 0.4f, -radius * 0.2f, -radius * 0.8f, radius * 0.1f, -radius, 0f)
+                    cubicTo(-radius * 0.8f, radius * 0.3f, -radius * 0.3f, radius * 0.4f, 0f, 0f)
+                }
+                repeat(4) { i ->
+                    withTransform({
+                        rotate(i * 90f)
+                    }) {
+                        drawPath(path, color = Color(0xAAaa00ff))
+                        drawPath(path, color = Color(0xEE00E5FF), style = Stroke(2f)) // glowing cyan edge
+                    }
+                }
+            }
+            // Pulsing central event horizon
+            val pulse = radius * (0.2f + 0.05f * sin(tickTimer * 6f))
+            drawCircle(
+                color = Color(0xFFaa00ff),
+                radius = pulse,
+                center = Offset(px, py)
+            )
+            drawCircle(
+                color = Color.White,
+                radius = pulse * 0.5f,
+                center = Offset(px, py)
+            )
+        }
+        
+        "toxic_cloud" -> {
+            // 2. TOXIC CLOUD: Shifting green gas cloud
+            val pulse = sin(tickTimer * 3.5f) * 6f
+            val shiftX = cos(tickTimer * 2f) * 8f
+            val shiftY = sin(tickTimer * 2f) * 8f
+            
+            // Multiple overlapping translucent green cloud circles
+            val cloudColors = listOf(
+                Color(0x3300E676),
+                Color(0x447CB342),
+                Color(0x3381C784)
+            )
+            
+            cloudColors.forEachIndexed { i, color ->
+                val angle = i * 120f + tickTimer * 25f
+                val dx = px + cos(Math.toRadians(angle.toDouble()).toFloat()) * (radius * 0.25f) + shiftX
+                val dy = py + sin(Math.toRadians(angle.toDouble()).toFloat()) * (radius * 0.25f) + shiftY
+                val rad = radius * 0.7f + pulse * (1f - i * 0.1f)
+                
+                drawCircle(
+                    color = color.copy(alpha = color.alpha * lifePercent),
+                    radius = rad,
+                    center = Offset(dx, dy)
+                )
+                drawCircle(
+                    color = Color(0xFF00E676).copy(alpha = 0.3f * lifePercent),
+                    radius = rad,
+                    center = Offset(dx, dy),
+                    style = Stroke(2f)
+                )
+            }
+            
+            // Rising animated toxic gas bubbles
+            repeat(5) { idx ->
+                val bubblePhase = (tickTimer * 1.5f + idx * 45f) % 360f
+                val bRad = 3f + (idx % 3) * 2f
+                val bx = px + sin(bubblePhase) * (radius * 0.5f) + (idx * 12f % (radius * 0.8f)) - radius * 0.4f
+                val by = py - (bubblePhase / 360f) * radius + radius * 0.2f
+                drawCircle(
+                    color = Color(0xBB8E24AA), // purple bubbles
+                    radius = bRad,
+                    center = Offset(bx, by)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.8f),
+                    radius = bRad * 0.3f,
+                    center = Offset(bx - bRad * 0.2f, by - bRad * 0.2f)
+                )
+            }
+        }
+        
+        "meteor_blast_pool", "flame_trail" -> {
+            // 3. METEOR BLAST POOL & FLAME TRAIL: Cracked lava and rising flames
+            // Draw scorched magma circle backdrop
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFFF3D00), Color(0xFFFF9100), Color(0x00FF3D00)),
+                    center = Offset(px, py),
+                    radius = radius
+                ),
+                radius = radius,
+                center = Offset(px, py)
+            )
+            
+            // Magma cracks
+            val numCracks = 6
+            repeat(numCracks) { i ->
+                val angle1 = Math.toRadians((i * (360f / numCracks)).toDouble()).toFloat()
+                val angle2 = Math.toRadians((i * (360f / numCracks) + 30f).toDouble()).toFloat()
+                val startX = px + cos(angle1) * (radius * 0.1f)
+                val startY = py + sin(angle1) * (radius * 0.1f)
+                val midX = px + cos(angle2) * (radius * 0.5f)
+                val midY = py + sin(angle2) * (radius * 0.5f)
+                val endX = px + cos(angle1) * (radius * 0.85f)
+                val endY = py + sin(angle1) * (radius * 0.85f)
+                
+                drawLine(
+                    color = Color(0xFFFFEA00), // bright yellow core cracks
+                    start = Offset(startX, startY),
+                    end = Offset(midX, midY),
+                    strokeWidth = 3f
+                )
+                drawLine(
+                    color = Color(0xFFFFEA00),
+                    start = Offset(midX, midY),
+                    end = Offset(endX, endY),
+                    strokeWidth = 2f
+                )
+            }
+            
+            // Flame sparks / flares rising
+            repeat(6) { idx ->
+                val sparkTimer = tickTimer * 3.5f + idx * 60f
+                val sx = px + cos(sparkTimer) * (radius * 0.4f + (idx * 5f % (radius * 0.4f)))
+                val sy = py + sin(sparkTimer) * (radius * 0.4f + (idx * 5f % (radius * 0.4f))) - (sparkTimer % 15f)
+                val sRad = 4f + sin(sparkTimer) * 2f
+                drawCircle(
+                    color = Color(0xFFFF9100),
+                    radius = sRad,
+                    center = Offset(sx, sy)
+                )
+                drawCircle(
+                    color = Color(0xFFFFEA00),
+                    radius = sRad * 0.5f,
+                    center = Offset(sx, sy)
+                )
+            }
+        }
+        
+        "ice_boom" -> {
+            // 4. ICE BOOM: Glacial hex circle with a central snowflake
+            val rotation = (tickTimer * 20f) % 360f
+            // Outer frosty ring
+            drawCircle(
+                color = Color(0xFF00E5FF).copy(alpha = 0.2f),
+                radius = radius,
+                center = Offset(px, py)
+            )
+            // Frost border ring
+            drawCircle(
+                color = Color(0xFFB2EBF2),
+                radius = radius,
+                center = Offset(px, py),
+                style = Stroke(3f)
+            )
+            
+            // Frost shards / spikes pointing outward
+            repeat(8) { i ->
+                val angle = Math.toRadians((i * 45f).toDouble()).toFloat()
+                val startX = px + cos(angle) * (radius * 0.9f)
+                val startY = py + sin(angle) * (radius * 0.9f)
+                val endX = px + cos(angle) * (radius * 1.15f)
+                val endY = py + sin(angle) * (radius * 1.15f)
+                drawLine(
+                    color = Color(0xFF00E5FF),
+                    start = Offset(startX, startY),
+                    end = Offset(endX, endY),
+                    strokeWidth = 4f
+                )
+                drawLine(
+                    color = Color.White,
+                    start = Offset(startX, startY),
+                    end = Offset(endX, endY),
+                    strokeWidth = 1.5f
+                )
+            }
+            
+            // Central rotating snowflake
+            withTransform({
+                translate(px, py)
+                rotate(rotation)
+            }) {
+                // Draw 6 snowflake arms
+                repeat(6) { idx ->
+                    withTransform({
+                        rotate(idx * 60f)
+                    }) {
+                        // Main arm line
+                        drawLine(Color.White, Offset(0f, 0f), Offset(radius * 0.7f, 0f), 3f)
+                        // Side branches
+                        drawLine(Color(0xFFE0F7FA), Offset(radius * 0.35f, 0f), Offset(radius * 0.5f, radius * 0.15f), 2f)
+                        drawLine(Color(0xFFE0F7FA), Offset(radius * 0.35f, 0f), Offset(radius * 0.5f, -radius * 0.15f), 2f)
+                        drawLine(Color(0xFFE0F7FA), Offset(radius * 0.55f, 0f), Offset(radius * 0.65f, radius * 0.1f), 2f)
+                        drawLine(Color(0xFFE0F7FA), Offset(radius * 0.55f, 0f), Offset(radius * 0.65f, -radius * 0.1f), 2f)
+                    }
+                }
+            }
+        }
+        
+        "monsoon_flux" -> {
+            // 5. MONSOON FLUX: Water whirlpool
+            val swirlSpeed = (tickTimer * -120f) % 360f
+            // Water base pool
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF00B0FF), Color(0xFF2979FF), Color(0x002979FF)),
+                    center = Offset(px, py),
+                    radius = radius
+                ),
+                radius = radius,
+                center = Offset(px, py)
+            )
+            
+            // Concentric expanding waves
+            repeat(3) { idx ->
+                val wavePhase = (tickTimer * 0.08f + idx * 0.33f) % 1.0f
+                val waveRad = radius * wavePhase
+                val waveAlpha = (1f - wavePhase) * 0.6f
+                drawCircle(
+                    color = Color(0xFFE0F7FA).copy(alpha = waveAlpha * lifePercent),
+                    radius = waveRad,
+                    center = Offset(px, py),
+                    style = Stroke(3f)
+                )
+            }
+            
+            // Swirling water spiral arms
+            withTransform({
+                translate(px, py)
+                rotate(swirlSpeed)
+            }) {
+                val path = Path().apply {
+                    moveTo(0f, 0f)
+                    quadraticTo(radius * 0.3f, -radius * 0.2f, radius * 0.8f, 0f)
+                }
+                repeat(4) { i ->
+                    withTransform({
+                        rotate(i * 90f)
+                    }) {
+                        drawPath(path, color = Color(0xFF00E5FF).copy(alpha = 0.6f), style = Stroke(4f))
+                        drawPath(path, color = Color.White.copy(alpha = 0.8f), style = Stroke(1.5f))
+                    }
+                }
+            }
+        }
+        
+        else -> {
+            // 6. DEFAULT / MAGIC CIRCLE: Runic rotating circles
+            val rotation1 = (tickTimer * 30f) % 360f
+            val rotation2 = (tickTimer * -45f) % 360f
+            
+            // Soft translucent spell pad
+            drawCircle(
+                color = pool.color.copy(alpha = 0.15f * lifePercent),
+                radius = radius,
+                center = Offset(px, py)
+            )
+            
+            // Outer runic dashed ring (rotating clockwise)
+            withTransform({
+                translate(px, py)
+                rotate(rotation1)
+            }) {
+                drawCircle(
+                    color = pool.color.copy(alpha = 0.7f * lifePercent),
+                    radius = radius,
+                    style = Stroke(
+                        width = 3f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(15f, 15f), 0f)
+                    )
+                )
+            }
+            
+            // Inner runic ring (rotating counter-clockwise)
+            withTransform({
+                translate(px, py)
+                rotate(rotation2)
+            }) {
+                drawCircle(
+                    color = pool.color.copy(alpha = 0.5f * lifePercent),
+                    radius = radius * 0.65f,
+                    style = Stroke(
+                        width = 2f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                    )
+                )
+                
+                // Draw 4 runic tick lines pointing inward
+                repeat(4) { i ->
+                    withTransform({
+                        rotate(i * 90f)
+                    }) {
+                        drawLine(
+                            color = pool.color.copy(alpha = 0.8f * lifePercent),
+                            start = Offset(radius * 0.5f, 0f),
+                            end = Offset(radius * 0.65f, 0f),
+                            strokeWidth = 2.5f
+                        )
+                    }
+                }
+            }
+            
+            // Glowing star shape in the center
+            val scale = 0.9f + 0.1f * sin(tickTimer * 5f)
+            withTransform({
+                translate(px, py)
+                scale(scale, scale, pivot = Offset.Zero)
+            }) {
+                val path = Path().apply {
+                    moveTo(0f, -radius * 0.3f)
+                    quadraticTo(0f, 0f, radius * 0.3f, 0f)
+                    quadraticTo(0f, 0f, 0f, radius * 0.3f)
+                    quadraticTo(0f, 0f, -radius * 0.3f, 0f)
+                    quadraticTo(0f, 0f, 0f, -radius * 0.3f)
+                    close()
+                }
+                drawPath(path, color = pool.color.copy(alpha = 0.8f * lifePercent))
+                drawPath(path, color = Color.White.copy(alpha = 0.9f * lifePercent), style = Stroke(1f))
+            }
+        }
+    }
 }
 

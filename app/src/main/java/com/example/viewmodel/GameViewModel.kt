@@ -51,7 +51,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         saveStateJob?.cancel()
         saveStateJob = viewModelScope.launch {
             repository.getSaveState(slotId).collect { state ->
-                saveState.value = state
+                saveState.value = state ?: SaveState(id = slotId, isInitialized = false)
                 if (state != null && state.isInitialized) {
                     _selectedHero = try { HeroType.valueOf(state.runHero) } catch(e: Exception) { HeroType.AZRIN }
                     _selectedCompanion = try { CompanionType.valueOf(state.runCompanion) } catch(e: Exception) { CompanionType.GRIMMY }
@@ -80,7 +80,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val list = mutableListOf<SaveState>()
             for (id in 1..8) {
-                repository.getSaveStateSingle(id)?.let { list.add(it) }
+                val s = repository.getSaveStateSingle(id) ?: SaveState(id = id, isInitialized = false)
+                list.add(s)
             }
             allSaveStates.value = list
         }
@@ -434,12 +435,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun enterRedPortal() {
-        if (!showPortals) return
-        showPortals = false
-        isNearBluePortal = false
-        isNearRedPortal = false
-        
+    fun isBossType(type: MonsterType): Boolean {
+        return type == MonsterType.FROST_LICH ||
+               type == MonsterType.VOID_TERROR ||
+               type == MonsterType.DESERT_EMPEROR ||
+               type == MonsterType.TOXIC_HYDRA ||
+               type == MonsterType.NEON_MECH ||
+               type == MonsterType.GRAND_SKELETON ||
+               type == MonsterType.VILE_SAGE ||
+               type == MonsterType.DEATH_KNIGHT ||
+               type == MonsterType.COMMANDO_WOLF ||
+               type == MonsterType.ANCIENT_BEETLE ||
+               type == MonsterType.ELITE_BOSS
+    }
+
+    fun advanceToNextStageLevel() {
         runStageLevel++
         runStageTicks = 0L
         bossSpawnedForCurrentStage = false
@@ -465,6 +475,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         isPaused = false
     }
 
+    fun enterRedPortal() {
+        if (!showPortals) return
+        showPortals = false
+        isNearBluePortal = false
+        isNearRedPortal = false
+        advanceToNextStageLevel()
+    }
+
     fun getNextMapTheme(current: MapTheme): MapTheme {
         val themes = MapTheme.values()
         val currentIndex = themes.indexOf(current)
@@ -480,7 +498,38 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val saved = repository.getSaveStateSingle(slotId) ?: SaveState(id = slotId)
                 val abilsStr = activeAbilitiesList.joinToString(",") { "${it.id}:${it.level}" }
                 val passStr = passiveAbilitiesMap.map { "${it.key}:${it.value}" }.joinToString(",")
+                
+                // Calculate earned gold with multipliers (equipment, torment, blessings)
+                val eqItems = listOf(
+                    saved.equippedWeapon,
+                    saved.equippedArmor,
+                    saved.equippedHeadgear,
+                    saved.equippedGauntlets,
+                    saved.equippedBoots,
+                    saved.equippedAccessory
+                ).mapNotNull { id -> EquipmentCatalog.items.find { it.id == id } }
+                val eqGold = eqItems.sumOf { it.bonusGold.toDouble() }.toFloat()
+
+                val torment = saved.portalTormentLevel
+                val tormentGoldBonus = when (torment) {
+                    1 -> 0.5f
+                    2 -> 1.0f
+                    3 -> 1.5f
+                    4 -> 2.2f
+                    5 -> 3.0f
+                    else -> 0f
+                }
+                val blessingGoldBonus = if (saved.activeBlessingType == "gold" && saved.activeBlessingRunsLeft > 0) 0.2f else 0f
+                val bonusGoldMult = 1f + saved.townGoldMarketLevel * 0.027f + tormentGoldBonus + blessingGoldBonus + eqGold
+                
+                val totalCollectedWithBonus = (playerCoinsCollected * bonusGoldMult).toInt()
+                val nextGold = saved.gold + totalCollectedWithBonus
+                
+                // Reset playerCoinsCollected after securing it in permanent gold
+                playerCoinsCollected = 0
+
                 val updated = saved.copy(
+                    gold = nextGold,
                     hasActiveRun = true,
                     runHero = selectedHero.name,
                     runCompanion = selectedCompanion.name,
@@ -491,7 +540,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     runLevel = playerLevel,
                     runXp = playerXp,
                     runXpNeeded = playerXpNeeded,
-                    runCoins = playerCoinsCollected,
+                    runCoins = 0, // Reset run coins since they are transferred to permanent gold!
                     runKills = scorekills,
                     runTicks = gameTimeTicks,
                     runStageTicks = runStageTicks,
@@ -1480,12 +1529,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (!bossSpawnedForCurrentStage) {
                 runStageTicks++
                 if (runStageTicks >= 2400L) { // 40 seconds survival to spawn boss
-                    bossSpawnedForCurrentStage = true
-                    spawnStageBossEncounter()
+                    if (runStageLevel % 6 == 0) {
+                        bossSpawnedForCurrentStage = true
+                        spawnStageBossEncounter()
+                    } else {
+                        // Survive 40 seconds on non-boss stage to advance!
+                        advanceToNextStageLevel()
+                    }
                 }
             } else {
                 val hasCurrentBossAlive = synchronized(activeMonsters) {
-                    activeMonsters.any { m -> m.monsterType.isElite }
+                    activeMonsters.any { m -> isBossType(m.monsterType) }
                 }
                 if (!hasCurrentBossAlive && !showPortals) {
                     playerCoinsCollected += 150
@@ -2231,7 +2285,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
                     // Elite boss victory no longer teleports back to Town immediately.
                     // Instead, portals Blue and Red will spawn.
-                    if (m.monsterType.isElite) {
+                    if (isBossType(m.monsterType)) {
                         lastBossDeathX = m.x
                         lastBossDeathY = m.y
                     }
@@ -4539,7 +4593,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun triggerAudioRefresh() {
         val hasBoss = synchronized(activeMonsters) {
-            activeMonsters.any { it.monsterType.isElite }
+            activeMonsters.any { isBossType(it.monsterType) }
         }
         audioManager.triggerAudioRefresh(screenState, currentMapTheme, runStageLevel, hasBoss)
     }
