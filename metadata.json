@@ -1,0 +1,8 @@
+{
+  "name": "AZ Survivor Alpha v0.03",
+  "description": "An action adventure survival game.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

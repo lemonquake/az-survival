@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Sophisticated dark mahogany wood color -->
+    <path
+        android:fillColor="#2C160B"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Radiant gold linear diagonal stripes to give extreme premium design depth -->
+    <path
+        android:strokeColor="#FFD700"
+        android:strokeWidth="1.2"
+        android:pathData="M-10,20 L120,150" />
+    <path
+        android:strokeColor="#33FFD700"
+        android:strokeWidth="0.8"
+        android:pathData="M0,10 L108,118" />
+    <path
+        android:strokeColor="#33FFD700"
+        android:strokeWidth="0.8"
+        android:pathData="M-20,40 L90,150" />
+</vector>
