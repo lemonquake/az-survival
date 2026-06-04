@@ -30,11 +30,34 @@ import com.example.viewmodel.GameViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlin.math.abs
+import kotlin.math.exp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.nativeCanvas
+import android.media.MediaPlayer
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun MainMenuScreen(viewModel: GameViewModel, saveState: SaveState?) {
-    val gold = saveState?.gold ?: 0
-    val highScore = saveState?.highScore ?: 0
+    if (viewModel.showCinematicIntro) {
+        CinematicIntroOverlay(
+            viewModel = viewModel,
+            onDismiss = { viewModel.showCinematicIntro = false }
+        )
+    } else {
+        val gold = saveState?.gold ?: 0
+        val highScore = saveState?.highScore ?: 0
 
     // Animation timer for background embers, rotating runes, and hero breathing
     var tickTimer by remember { mutableStateOf(0f) }
@@ -56,119 +79,12 @@ fun MainMenuScreen(viewModel: GameViewModel, saveState: SaveState?) {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // --- EPIC ANIMATED CANVAS BACKGROUND ---
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-
-            // 1. Shifting deep gradient space background
-            val spaceGrad = Brush.radialGradient(
-                colors = listOf(Color(0xFF2C1005), Color(0xFF0F0A06)),
-                center = Offset(w / 2f, h / 2f),
-                radius = maxOf(w, h) * 0.7f
-            )
-            drawRect(spaceGrad)
-
-            // 2. Glowing slowly rotating runic alchemical ring in center
-            val center = Offset(w / 2f, h / 2f)
-            val radius = minOf(w, h) * 0.35f
-            val rotationAngle = tickTimer * 10f % 360f
-            
-            withTransform({
-                rotate(rotationAngle, pivot = center)
-            }) {
-                drawCircle(
-                    color = Color(0x1BFFD700),
-                    radius = radius,
-                    center = center,
-                    style = Stroke(width = 8f)
-                )
-                drawCircle(
-                    color = Color(0x33FFD700),
-                    radius = radius - 15f,
-                    center = center,
-                    style = Stroke(width = 2f)
-                )
-                repeat(8) { i ->
-                    val angle = (i * Math.PI / 4).toFloat()
-                    val start = Offset(
-                        center.x + cos(angle) * (radius - 15f),
-                        center.y + sin(angle) * (radius - 15f)
-                    )
-                    val end = Offset(
-                        center.x + cos(angle) * radius,
-                        center.y + sin(angle) * radius
-                    )
-                    drawLine(
-                        color = Color(0x55FFD700),
-                        start = start,
-                        end = end,
-                        strokeWidth = 3f
-                    )
-                }
-            }
-
-            // 3. Floating fire embers rising up
-            embers.forEach { ember ->
-                val xFract = ember.first
-                val yFract = ember.second
-                val speed = ember.third
-                val y = ((yFract * h) - (tickTimer * speed * 25f)) % h
-                val resolvedY = if (y < 0) y + h else y
-                val sway = sin(tickTimer * speed + xFract * 10f) * 12f
-                val x = (xFract * w + sway) % w
-                
-                drawCircle(
-                    color = Color(0xFFFF9100).copy(alpha = 0.45f * (resolvedY / h)),
-                    radius = 2.5f + (speed * 1.2f),
-                    center = Offset(x, resolvedY)
-                )
-            }
-
-            // 4. Pedestal & Heroes on Bottom Left
-            val blPlatformX = w * 0.14f
-            val blPlatformY = h * 0.84f
-            drawOval(
-                color = Color(0x44000000),
-                topLeft = Offset(blPlatformX - 35f, blPlatformY + 16f),
-                size = Size(70f, 15f)
-            )
-            drawOval(
-                color = Color(0xFF1E140B),
-                topLeft = Offset(blPlatformX - 30f, blPlatformY + 12f),
-                size = Size(60f, 14f)
-            )
-            drawOval(
-                color = LightGoldColor.copy(alpha = 0.5f),
-                topLeft = Offset(blPlatformX - 30f, blPlatformY + 12f),
-                size = Size(60f, 14f),
-                style = Stroke(1.5f)
-            )
-            GameSprites.drawHero(this, HeroType.AZRIN, blPlatformX - 12f, blPlatformY - 4f, false, tickTimer, false, 1f, tickTimer, 0f, 0)
-            GameSprites.drawHero(this, HeroType.AZRAEL, blPlatformX + 12f, blPlatformY - 10f, false, tickTimer, false, 1f, tickTimer, 0f, 2)
-
-            // 5. Pedestal & Heroes on Bottom Right
-            val brPlatformX = w * 0.86f
-            val brPlatformY = h * 0.84f
-            drawOval(
-                color = Color(0x44000000),
-                topLeft = Offset(brPlatformX - 35f, brPlatformY + 16f),
-                size = Size(70f, 15f)
-            )
-            drawOval(
-                color = Color(0xFF1E140B),
-                topLeft = Offset(brPlatformX - 30f, brPlatformY + 12f),
-                size = Size(60f, 14f)
-            )
-            drawOval(
-                color = LightGoldColor.copy(alpha = 0.5f),
-                topLeft = Offset(brPlatformX - 30f, brPlatformY + 12f),
-                size = Size(60f, 14f),
-                style = Stroke(1.5f)
-            )
-            GameSprites.drawHero(this, HeroType.EZEKIEL, brPlatformX - 12f, brPlatformY - 10f, true, tickTimer, false, 1f, tickTimer, 0f, 1)
-            GameSprites.drawHero(this, HeroType.RAPHAEL, brPlatformX + 12f, brPlatformY - 4f, true, tickTimer, false, 1f, tickTimer, 0f, 0)
-        }
+        VideoPlayerFromAssets(
+            assetFileName = "title_screen.mp4",
+            isLooping = true,
+            isMuted = true,
+            modifier = Modifier.fillMaxSize()
+        )
 
         // --- CONTENT OVERLAY ---
         Column(
@@ -184,14 +100,146 @@ fun MainMenuScreen(viewModel: GameViewModel, saveState: SaveState?) {
             // App Header
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(modifier = Modifier.height(10.dp))
-                WoodGoldBanner("AZ SURVIVOR", "BY ALJAY LEODONES")
+                val logoBitmap = rememberAssetImage("title.png")
+                if (logoBitmap != null) {
+                    Image(
+                        bitmap = logoBitmap,
+                        contentDescription = "AZ Survival Logo",
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .height(200.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    WoodGoldBanner("AZ SURVIVOR", "BY ALJAY LEODONES")
+                }
+            }
+
+            val isSlotLoaded = saveState != null && saveState.isInitialized
+
+            // Play Launch / Continue Adventure button always at the top!
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                if (isSlotLoaded) {
+                    if (saveState != null && saveState.hasActiveRun) {
+                        Button(
+                            onClick = { viewModel.continueSavedRunState() },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                            contentPadding = PaddingValues(),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(64.dp)
+                                .background(
+                                    brush = Brush.horizontalGradient(listOf(Color(0xFF8B6B23), Color(0xFFD4AF37), Color(0xFF8B6B23))),
+                                    shape = RoundedCornerShape(18.dp)
+                                )
+                                .border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.5f)), shape = RoundedCornerShape(18.dp))
+                                .testTag("continue_adventure_button")
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "CONTINUE ADVENTURE",
+                                    color = Color(0xFF0C0805),
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Serif,
+                                    letterSpacing = 1.sp
+                                )
+                                Text(
+                                    text = "Stage ${saveState.runStageLevel} • Lvl ${saveState.runLevel}",
+                                    color = Color(0xFF332205),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = { viewModel.navigateTo(ScreenState.HeroSelect) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E140B)),
+                            border = BorderStroke(1.5.dp, DeepGoldColor),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("play_campaign_button")
+                        ) {
+                            Text(
+                                text = "START NEW ADVENTURE",
+                                color = LightGoldColor,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Serif,
+                                letterSpacing = 1.sp
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = { viewModel.navigateTo(ScreenState.Town) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                            contentPadding = PaddingValues(),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(62.dp)
+                                .background(
+                                    brush = Brush.horizontalGradient(listOf(Color(0xFF8B6B23), Color(0xFFD4AF37), Color(0xFF8B6B23))),
+                                    shape = RoundedCornerShape(18.dp)
+                                )
+                                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)), shape = RoundedCornerShape(18.dp))
+                                .testTag("play_campaign_button")
+                        ) {
+                            Text(
+                                text = "ENTER TOWN (START FRESH)",
+                                color = Color(0xFF0C0805),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Serif,
+                                letterSpacing = 1.sp
+                            )
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = { viewModel.navigateTo(ScreenState.HeroSelect) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                        contentPadding = PaddingValues(),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(62.dp)
+                            .background(
+                                brush = Brush.horizontalGradient(listOf(Color(0xFF8B6B23), Color(0xFFD4AF37), Color(0xFF8B6B23))),
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)), shape = RoundedCornerShape(18.dp))
+                            .testTag("play_campaign_button")
+                    ) {
+                        Text(
+                            text = "CREATE CHARACTER / SLOTS",
+                            color = Color(0xFF0C0805),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Serif,
+                            letterSpacing = 1.sp
+                        )
+                    }
+                }
             }
 
             val allSaves by viewModel.allSaveStates.collectAsState()
             var slotToWipe by remember { mutableStateOf<Int?>(null) }
 
             // Save Slots Manager Frame
-            WoodGoldCard(modifier = Modifier.fillMaxWidth()) {
+
+            // Save Slots Manager Frame
+            WoodGoldCard(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = Color.Black.copy(alpha = 0.35f)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -204,12 +252,28 @@ fun MainMenuScreen(viewModel: GameViewModel, saveState: SaveState?) {
                         fontWeight = FontWeight.Black,
                         fontFamily = FontFamily.Serif
                     )
-                    Text(
-                        text = "ACTIVE SLOT: ${viewModel.currentSlotId}",
-                        color = Color(0xFF00FFCC),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Black
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(
+                            onClick = { viewModel.showCinematicIntro = true },
+                            modifier = Modifier.size(20.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayCircle,
+                                contentDescription = "Replay Cinematic Intro",
+                                tint = LightGoldColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Text(
+                            text = "ACTIVE SLOT: ${viewModel.currentSlotId}",
+                            color = Color(0xFF00FFCC),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
                 }
 
                 if (allSaves.isEmpty()) {
@@ -240,7 +304,7 @@ fun MainMenuScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                         }
                                     },
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) Color(0xFF261D15) else Color(0xFF140D09)
+                                    containerColor = if (isSelected) Color(0xFF261D15).copy(alpha = 0.5f) else Color(0xFF140D09).copy(alpha = 0.25f)
                                 ),
                                 border = BorderStroke(borderWidth, borderColor),
                                 shape = RoundedCornerShape(12.dp)
@@ -282,7 +346,7 @@ fun MainMenuScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                         Box(
                                             modifier = Modifier
                                                 .size(44.dp)
-                                                .background(Color.Black, RoundedCornerShape(8.dp))
+                                                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                                                 .border(1.dp, LightGoldColor.copy(alpha = 0.6f), RoundedCornerShape(8.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -413,119 +477,11 @@ fun MainMenuScreen(viewModel: GameViewModel, saveState: SaveState?) {
                 )
             }
 
-            val isSlotLoaded = saveState != null && saveState.isInitialized
-
             // Action Buttons
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                if (isSlotLoaded) {
-                    if (saveState != null && saveState.hasActiveRun) {
-                        Button(
-                            onClick = { viewModel.continueSavedRunState() },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                            contentPadding = PaddingValues(),
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(64.dp)
-                                .background(
-                                    brush = Brush.horizontalGradient(listOf(Color(0xFF8B6B23), Color(0xFFD4AF37), Color(0xFF8B6B23))),
-                                    shape = RoundedCornerShape(18.dp)
-                                )
-                                .border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.5f)), shape = RoundedCornerShape(18.dp))
-                                .testTag("continue_adventure_button")
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "CONTINUE ADVENTURE",
-                                    color = Color(0xFF0C0805),
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Black,
-                                    fontFamily = FontFamily.Serif,
-                                    letterSpacing = 1.sp
-                                )
-                                Text(
-                                    text = "Stage ${saveState.runStageLevel} • Lvl ${saveState.runLevel}",
-                                    color = Color(0xFF332205),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        Button(
-                            onClick = { viewModel.navigateTo(ScreenState.HeroSelect) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E140B)),
-                            border = BorderStroke(1.5.dp, DeepGoldColor),
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .testTag("play_campaign_button")
-                        ) {
-                            Text(
-                                text = "START NEW ADVENTURE",
-                                color = LightGoldColor,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Black,
-                                fontFamily = FontFamily.Serif,
-                                letterSpacing = 1.sp
-                            )
-                        }
-                    } else {
-                        Button(
-                            onClick = { viewModel.navigateTo(ScreenState.Town) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                            contentPadding = PaddingValues(),
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(62.dp)
-                                .background(
-                                    brush = Brush.horizontalGradient(listOf(Color(0xFF8B6B23), Color(0xFFD4AF37), Color(0xFF8B6B23))),
-                                    shape = RoundedCornerShape(18.dp)
-                                )
-                                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)), shape = RoundedCornerShape(18.dp))
-                                .testTag("play_campaign_button")
-                        ) {
-                            Text(
-                                text = "ENTER TOWN (START FRESH)",
-                                color = Color(0xFF0C0805),
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Black,
-                                fontFamily = FontFamily.Serif,
-                                letterSpacing = 1.sp
-                            )
-                        }
-                    }
-                } else {
-                    Button(
-                        onClick = { viewModel.navigateTo(ScreenState.HeroSelect) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                        contentPadding = PaddingValues(),
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(62.dp)
-                            .background(
-                                brush = Brush.horizontalGradient(listOf(Color(0xFF8B6B23), Color(0xFFD4AF37), Color(0xFF8B6B23))),
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)), shape = RoundedCornerShape(18.dp))
-                            .testTag("play_campaign_button")
-                    ) {
-                        Text(
-                            text = "CREATE CHARACTER / SLOTS",
-                            color = Color(0xFF0C0805),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Serif,
-                            letterSpacing = 1.sp
-                        )
-                    }
-                }
 
                 Button(
                     onClick = { viewModel.navigateTo(ScreenState.Shop) },
@@ -662,5 +618,230 @@ fun MainMenuScreen(viewModel: GameViewModel, saveState: SaveState?) {
                 }
             }
         }
+    }
+}
+}
+
+
+@Composable
+fun VideoPlayerFromAssets(
+    assetFileName: String,
+    modifier: Modifier = Modifier,
+    isLooping: Boolean = false,
+    isMuted: Boolean = false,
+    onVideoEnded: () -> Unit = {},
+    onPlayerReady: (MediaPlayer) -> Unit = {}
+) {
+    val context = LocalContext.current
+    val mediaPlayer = remember { MediaPlayer() }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                mediaPlayer.stop()
+                mediaPlayer.release()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            SurfaceView(ctx).apply {
+                holder.addCallback(object : SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: SurfaceHolder) {
+                        try {
+                            mediaPlayer.setDisplay(holder)
+                            val afd = ctx.assets.openFd(assetFileName)
+                            mediaPlayer.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                            afd.close()
+                            mediaPlayer.isLooping = isLooping
+                            if (isMuted) {
+                                mediaPlayer.setVolume(0f, 0f)
+                            }
+                            mediaPlayer.setOnCompletionListener {
+                                onVideoEnded()
+                            }
+                            mediaPlayer.prepareAsync()
+                            mediaPlayer.setOnPreparedListener { mp ->
+                                try {
+                                    mp.start()
+                                    onPlayerReady(mp)
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
+                                }
+                            }
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            onVideoEnded()
+                        }
+                    }
+
+                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+
+                    override fun surfaceDestroyed(holder: SurfaceHolder) {
+                        mediaPlayer.setDisplay(null)
+                    }
+                })
+            }
+        },
+        modifier = modifier
+    )
+}
+
+@Composable
+fun GlitchyTouchToStart(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "GlitchTransition")
+    
+    // Fast cycle for glitch trigger
+    val glitchTrigger by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(150, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "GlitchTrigger"
+    )
+    
+    // Flashing alpha
+    val flashAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "FlashAlpha"
+    )
+
+    // Derive glitch state
+    val random = remember { java.util.Random() }
+    val isGlitching = remember(glitchTrigger) { random.nextFloat() < 0.25f }
+    val offsetX = remember(glitchTrigger) { if (isGlitching) (random.nextInt(16) - 8).dp else 0.dp }
+    val offsetY = remember(glitchTrigger) { if (isGlitching) (random.nextInt(8) - 4).dp else 0.dp }
+    val scaleY = remember(glitchTrigger) { if (isGlitching) (0.8f + random.nextFloat() * 0.4f) else 1.0f }
+    
+    // Glitch color overlays
+    val showColorGlitch = remember(glitchTrigger) { isGlitching && random.nextFloat() < 0.6f }
+    val cyanOffset = remember(glitchTrigger) { (random.nextInt(10) - 5).dp }
+    val redOffset = remember(glitchTrigger) { (random.nextInt(10) - 5).dp }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .alpha(flashAlpha)
+            .graphicsLayer {
+                this.scaleY = scaleY
+            }
+    ) {
+        Text(
+            text = "by Aljay Leodones",
+            color = Color.White.copy(alpha = 0.8f),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 3.sp,
+            fontFamily = FontFamily.Serif
+        )
+        
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.offset(x = offsetX, y = offsetY)
+        ) {
+            val textValue = "TOUCH TO START"
+            val textStyle = TextStyle(
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 4.sp,
+                fontFamily = FontFamily.Serif
+            )
+            
+            if (showColorGlitch) {
+                // Cyan channel
+                Text(
+                    text = textValue,
+                    color = Color.Cyan.copy(alpha = 0.8f),
+                    style = textStyle,
+                    modifier = Modifier.offset(x = cyanOffset)
+                )
+                // Red channel
+                Text(
+                    text = textValue,
+                    color = Color.Red.copy(alpha = 0.8f),
+                    style = textStyle,
+                    modifier = Modifier.offset(x = redOffset)
+                )
+            }
+            
+            // Base text with golden/cyan glow
+            Text(
+                text = textValue,
+                color = Color(0xFF00FFCC),
+                style = textStyle,
+                modifier = Modifier.drawGlowingShadow(radius = if (isGlitching) 25f else 15f)
+            )
+        }
+    }
+}
+
+@Composable
+fun CinematicIntroOverlay(viewModel: GameViewModel, onDismiss: () -> Unit) {
+    var canSkip by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.audioManager.stopAllAudio()
+        delay(8000)
+        canSkip = true
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable(
+                enabled = canSkip,
+                onClick = {
+                    viewModel.playSynthSfx("levelup")
+                    onDismiss()
+                }
+            )
+    ) {
+        VideoPlayerFromAssets(
+            assetFileName = "intro.mp4",
+            isLooping = false,
+            onVideoEnded = {
+                viewModel.playSynthSfx("levelup")
+                onDismiss()
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        if (canSkip) {
+            GlitchyTouchToStart(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 80.dp)
+            )
+        }
+    }
+}
+
+fun Modifier.drawGlowingShadow(radius: Float = 12f) = this.drawBehind {
+    val sizeVal = this.size
+    drawIntoCanvas { canvas ->
+        val paint = android.graphics.Paint().apply {
+            isAntiAlias = true
+            setShadowLayer(radius, 0f, 0f, android.graphics.Color.argb(180, 255, 215, 0))
+        }
+        canvas.nativeCanvas.drawOval(
+            -10f,
+            sizeVal.height / 2f - 4f,
+            sizeVal.width + 10f,
+            sizeVal.height / 2f + 4f,
+            paint
+        )
     }
 }

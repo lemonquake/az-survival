@@ -252,6 +252,18 @@ enum class HeroType(
     )
 }
 
+val HeroType.primaryElement: DamageElement
+    get() = when (this) {
+        HeroType.AZRIN -> DamageElement.WIND
+        HeroType.AZRAEL -> DamageElement.FIRE
+        HeroType.EZEKIEL -> DamageElement.LIGHT
+        HeroType.RAPHAEL -> DamageElement.WATER
+        HeroType.AZAZEL -> DamageElement.DARK
+        HeroType.ONNEL -> DamageElement.LIGHT
+        HeroType.GREGGY -> DamageElement.EARTH
+        HeroType.ALJAY -> DamageElement.LIGHTNING
+    }
+
 // --- Companion Definitions ---
 enum class CompanionType(
     val displayName: String,
@@ -316,6 +328,46 @@ enum class CompanionType(
         color = Color(0xFF80DEEA),
         size = 13f,
         unlockCost = 1200
+    ),
+    VOID_NEKO(
+        displayName = "Void Neko",
+        description = "A floating celestial kitty drifting with stellar energy.",
+        passiveDesc = "Pulls XP gems closer and increases Magnet range by +80%.",
+        color = Color(0xFF9C27B0),
+        size = 14f,
+        unlockCost = 1500
+    ),
+    CYBER_PUP(
+        displayName = "Cyber Hound",
+        description = "A highly-advanced mechanoid sentinel puppy.",
+        passiveDesc = "Periodically stuns surrounding enemies (+1.2s) and deals 40 lightning damage.",
+        color = Color(0xFF00E5FF),
+        size = 15f,
+        unlockCost = 1800
+    ),
+    GOLD_PIGGY(
+        displayName = "King Piggy",
+        description = "A wealthy, crown-wearing pig looking for gold seeds.",
+        passiveDesc = "Boosts Gold drop rates by +50% and heals player by +3 HP every 2 seconds.",
+        color = Color(0xFFFF80AB),
+        size = 16f,
+        unlockCost = 2200
+    ),
+    GOOPY(
+        displayName = "Neon Goopy",
+        description = "A bubbly translucent slime made of toxic ooze.",
+        passiveDesc = "Periodically drips toxic poison pools on the ground dealing 25 damage per tick.",
+        color = Color(0xFF00E676),
+        size = 13f,
+        unlockCost = 2500
+    ),
+    SHADOW_OWL(
+        displayName = "Shadow Owl",
+        description = "A spectral shadow owl with piercing dark vision.",
+        passiveDesc = "Decreases nearby enemy movement speed by 25% and cuts armor by 2.",
+        color = Color(0xFF311B92),
+        size = 14f,
+        unlockCost = 3000
     )
 }
 
@@ -331,7 +383,9 @@ enum class MonsterType(
     val element: DamageElement,
     val armorType: ArmorType,
     val isRanged: Boolean = false,
-    val isElite: Boolean = false
+    val isElite: Boolean = false,
+    val isStageBoss: Boolean = false,
+    val bossTier: Int = 0
 ) {
     BAT("Chaos Bat", 15f, 2.2f, 4f, Color(0xFF602080), 12f, 15, DamageElement.DARK, ArmorType.CLOAK),
     ZOMBIE("腐 Stalker", 40f, 0.9f, 8f, Color(0xFF2E6F40), 18f, 25, DamageElement.POISON, ArmorType.LEATHER),
@@ -389,11 +443,116 @@ enum class MonsterType(
     TOXIC_ABOMINATION("Flesheater Mutant", 150f, 1.0f, 18f, Color(0xFF33691E), 23f, 80, DamageElement.POISON, ArmorType.CHAINMAIL),
 
     // --- 5 NEW THEMATIC BOSSES ---
-    FROST_LICH("Frost Lich King", 900f, 1.1f, 24f, Color(0xFF00E5FF), 32f, 350, DamageElement.ICE, ArmorType.ROBE, isRanged = true, isElite = true),
-    VOID_TERROR("Void Terror Leviathan", 1100f, 1.2f, 28f, Color(0xFF6A0DAD), 35f, 400, DamageElement.DARK, ArmorType.PLATE, isRanged = false, isElite = true),
-    DESERT_EMPEROR("Pharaoh Emperor", 1000f, 1.0f, 26f, Color(0xFFFFA000), 30f, 380, DamageElement.EARTH, ArmorType.VESTMENT, isRanged = true, isElite = true),
-    TOXIC_HYDRA("Acid Spore Hydra", 950f, 0.9f, 25f, Color(0xFF00E676), 34f, 360, DamageElement.POISON, ArmorType.SCALES, isRanged = false, isElite = true),
-    NEON_MECH("Aether Colossus Mech", 1200f, 0.8f, 30f, Color(0xFF2979FF), 36f, 450, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = false, isElite = true)
+    FROST_LICH("Frost Lich King", 900f, 1.1f, 24f, Color(0xFF00E5FF), 32f, 350, DamageElement.ICE, ArmorType.ROBE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+    VOID_TERROR("Void Terror Leviathan", 1100f, 1.2f, 28f, Color(0xFF6A0DAD), 35f, 400, DamageElement.DARK, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 5),
+    DESERT_EMPEROR("Pharaoh Emperor", 1000f, 1.0f, 26f, Color(0xFFFFA000), 30f, 380, DamageElement.EARTH, ArmorType.VESTMENT, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+    TOXIC_HYDRA("Acid Spore Hydra", 950f, 0.9f, 25f, Color(0xFF00E676), 34f, 360, DamageElement.POISON, ArmorType.SCALES, isRanged = false, isElite = true, isStageBoss = true, bossTier = 5),
+    NEON_MECH("Aether Colossus Mech", 1200f, 0.8f, 30f, Color(0xFF2979FF), 36f, 450, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- FOREST BOSSES ---
+    FOREST_B1("Sylph Sproutling", 400f, 1.1f, 16f, Color(0xFF4CAF50), 28f, 200, DamageElement.EARTH, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    FOREST_B2("Woodland Charger", 550f, 1.2f, 20f, Color(0xFF2E7D32), 30f, 250, DamageElement.PHYSICAL, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    FOREST_B3("Deepwood Stalker", 750f, 1.0f, 24f, Color(0xFF1B5E20), 32f, 300, DamageElement.POISON, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    FOREST_B4("Gravewood Goliath", 1000f, 1.1f, 28f, Color(0xFF8D6E63), 34f, 400, DamageElement.EARTH, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    FOREST_B5("Cernunnos Wildlord", 1400f, 1.3f, 35f, Color(0xFFFFD700), 38f, 500, DamageElement.PHYSICAL, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- VOLCANIC BOSSES ---
+    VOLCANIC_B1("Magma Hound", 400f, 1.1f, 16f, Color(0xFFF44336), 28f, 200, DamageElement.FIRE, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    VOLCANIC_B2("Basalt Charger", 550f, 1.2f, 20f, Color(0xFFD32F2F), 30f, 250, DamageElement.FIRE, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    VOLCANIC_B3("Lava Spitfire", 750f, 1.0f, 24f, Color(0xFFB71C1C), 32f, 300, DamageElement.FIRE, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    VOLCANIC_B4("Obsidian Behemoth", 1000f, 1.1f, 28f, Color(0xFF3E2723), 34f, 400, DamageElement.FIRE, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    VOLCANIC_B5("Ignis Eternal", 1400f, 1.3f, 35f, Color(0xFFFF5722), 38f, 500, DamageElement.FIRE, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- ICE TUNDRA BOSSES ---
+    ICE_B1("Frost Crawler", 400f, 1.1f, 16f, Color(0xFF00BCD4), 28f, 200, DamageElement.ICE, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    ICE_B2("Tundra Sentinel", 550f, 1.2f, 20f, Color(0xFF00ACC1), 30f, 250, DamageElement.ICE, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    ICE_B3("Chill Sorcerer", 750f, 1.0f, 24f, Color(0xFF00838F), 32f, 300, DamageElement.ICE, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    ICE_B4("Glacial Titan", 1000f, 1.1f, 28f, Color(0xFF006064), 34f, 400, DamageElement.ICE, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    ICE_B5("Ymir Frostlord", 1400f, 1.3f, 35f, Color(0xFFB2EBF2), 38f, 500, DamageElement.ICE, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- ACID SWAMP BOSSES ---
+    ACID_B1("Slime Guzzler", 400f, 1.1f, 16f, Color(0xFF8BC34A), 28f, 200, DamageElement.POISON, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    ACID_B2("Bog Stalker", 550f, 1.2f, 20f, Color(0xFF7CB342), 30f, 250, DamageElement.POISON, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    ACID_B3("Vile Toxicant", 750f, 1.0f, 24f, Color(0xFF689F38), 32f, 300, DamageElement.POISON, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    ACID_B4("Muck Behemoth", 1000f, 1.1f, 28f, Color(0xFF33691E), 34f, 400, DamageElement.POISON, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    ACID_B5("Plague Hydra", 1400f, 1.3f, 35f, Color(0xFFCCFF90), 38f, 500, DamageElement.POISON, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- DARK OBBLI BOSSES ---
+    TEMPLE_B1("Crypt Ghoul", 400f, 1.1f, 16f, Color(0xFF9E9E9E), 28f, 200, DamageElement.DARK, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    TEMPLE_B2("Gilded Knight", 550f, 1.2f, 20f, Color(0xFF757575), 30f, 250, DamageElement.PHYSICAL, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    TEMPLE_B3("Tomb Overseer", 750f, 1.0f, 24f, Color(0xFF616161), 32f, 300, DamageElement.DARK, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    TEMPLE_B4("Pharaoh Warden", 1000f, 1.1f, 28f, Color(0xFF424242), 34f, 400, DamageElement.EARTH, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    TEMPLE_B5("Anubis Warlord", 1400f, 1.3f, 35f, Color(0xFFFFD700), 38f, 500, DamageElement.DARK, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- CASTLE RUINS BOSSES ---
+    CASTLE_B1("Sentry Armor", 400f, 1.1f, 16f, Color(0xFF607D8B), 28f, 200, DamageElement.PHYSICAL, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    CASTLE_B2("Gargoyle Guard", 550f, 1.2f, 20f, Color(0xFF546E7A), 30f, 250, DamageElement.DARK, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    CASTLE_B3("Spectral Squire", 750f, 1.0f, 24f, Color(0xFF455A64), 32f, 300, DamageElement.DARK, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    CASTLE_B4("Rampart Golem", 1000f, 1.1f, 28f, Color(0xFF37474F), 34f, 400, DamageElement.PHYSICAL, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    CASTLE_B5("Vampire Archduke", 1400f, 1.3f, 35f, Color(0xFFCFD8DC), 38f, 500, DamageElement.DARK, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- DEEP JUNGLE BOSSES ---
+    JUNGLE_B1("Thorn Panther", 400f, 1.1f, 16f, Color(0xFF009688), 28f, 200, DamageElement.POISON, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    JUNGLE_B2("Canopy Stalker", 550f, 1.2f, 20f, Color(0xFF00897B), 30f, 250, DamageElement.WIND, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    JUNGLE_B3("Spore Hexer", 750f, 1.0f, 24f, Color(0xFF00796B), 32f, 300, DamageElement.POISON, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    JUNGLE_B4("Jungle Juggernaut", 1000f, 1.1f, 28f, Color(0xFF004D40), 34f, 400, DamageElement.EARTH, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    JUNGLE_B5("Apex Wyrm", 1400f, 1.3f, 35f, Color(0xFF80CBC4), 38f, 500, DamageElement.WIND, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- ANCIENT RUINS BOSSES ---
+    ANCIENT_B1("Dune Ripper", 400f, 1.1f, 16f, Color(0xFFFFB74D), 28f, 200, DamageElement.EARTH, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    ANCIENT_B2("Sandstorm Drake", 550f, 1.2f, 20f, Color(0xFFFFA726), 30f, 250, DamageElement.EARTH, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    ANCIENT_B3("Dust Prophet", 750f, 1.0f, 24f, Color(0xFFFB8C00), 32f, 300, DamageElement.EARTH, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    ANCIENT_B4("Temple Guardian", 1000f, 1.1f, 28f, Color(0xFFE65100), 34f, 400, DamageElement.EARTH, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    ANCIENT_B5("Pharaoh Emperor", 1400f, 1.3f, 35f, Color(0xFFFFE082), 38f, 500, DamageElement.EARTH, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- CRYSTAL PALACE BOSSES ---
+    CRYSTAL_B1("Prism Spark", 400f, 1.1f, 16f, Color(0xFF00E5FF), 28f, 200, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    CRYSTAL_B2("Mirror Warder", 550f, 1.2f, 20f, Color(0xFF00B0FF), 30f, 250, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    CRYSTAL_B3("Refractor Mage", 750f, 1.0f, 24f, Color(0xFF2979FF), 32f, 300, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    CRYSTAL_B4("Quartz Colossus", 1000f, 1.1f, 28f, Color(0xFF3D5AFE), 34f, 400, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    CRYSTAL_B5("Aether Archon", 1400f, 1.3f, 35f, Color(0xFFE0F7FA), 38f, 500, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- ABYSS VOID BOSSES ---
+    ABYSS_B1("Void Crawler", 400f, 1.1f, 16f, Color(0xFFB39DDB), 28f, 200, DamageElement.DARK, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    ABYSS_B2("Rift Stalker", 550f, 1.2f, 20f, Color(0xFF7E57C2), 30f, 250, DamageElement.DARK, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    ABYSS_B3("Singularity Eye", 750f, 1.0f, 24f, Color(0xFF673AB7), 32f, 300, DamageElement.DARK, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    ABYSS_B4("Nebula Devourer", 1000f, 1.1f, 28f, Color(0xFF5E35B1), 34f, 400, DamageElement.DARK, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    ABYSS_B5("Void Leviathan", 1400f, 1.3f, 35f, Color(0xFF311B92), 38f, 500, DamageElement.DARK, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- SUNKEN LAGOON BOSSES ---
+    LAGOON_B1("Coral Slasher", 400f, 1.1f, 16f, Color(0xFF03A9F4), 28f, 200, DamageElement.WATER, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    LAGOON_B2("Tide Vanguard", 550f, 1.2f, 20f, Color(0xFF039BE5), 30f, 250, DamageElement.WATER, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    LAGOON_B3("Abyssal Caller", 750f, 1.0f, 24f, Color(0xFF0288D1), 32f, 300, DamageElement.WATER, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    LAGOON_B4("Reef Juggernaut", 1000f, 1.1f, 28f, Color(0xFF01579B), 34f, 400, DamageElement.WATER, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    LAGOON_B5("Poseidon Monarch", 1400f, 1.3f, 35f, Color(0xFFE0F7FA), 38f, 500, DamageElement.WATER, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- CLOUD SPIRE BOSSES ---
+    SPIRE_B1("Gale Raptor", 400f, 1.1f, 16f, Color(0xFF90CAF9), 28f, 200, DamageElement.WIND, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    SPIRE_B2("Skyward Warden", 550f, 1.2f, 20f, Color(0xFF64B5F6), 30f, 250, DamageElement.WIND, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    SPIRE_B3("Storm Summoner", 750f, 1.0f, 24f, Color(0xFF42A5F5), 32f, 300, DamageElement.WIND, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    SPIRE_B4("Aero Colossus", 1000f, 1.1f, 28f, Color(0xFF1E88E5), 34f, 400, DamageElement.WIND, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    SPIRE_B5("Zephyr Sovereign", 1400f, 1.3f, 35f, Color(0xFF1565C0), 38f, 500, DamageElement.WIND, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- SHADOW FEN BOSSES ---
+    FEN_B1("Swamp Creeper", 400f, 1.1f, 16f, Color(0xFFE91E63), 28f, 200, DamageElement.POISON, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    FEN_B2("Mist Stalker", 550f, 1.2f, 20f, Color(0xFFD81B60), 30f, 250, DamageElement.DARK, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    FEN_B3("Bog Witch", 750f, 1.0f, 24f, Color(0xFFC2185B), 32f, 300, DamageElement.POISON, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    FEN_B4("Grave Lurker", 1000f, 1.1f, 28f, Color(0xFF880E4F), 34f, 400, DamageElement.DARK, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    FEN_B5("Shadow Behemoth", 1400f, 1.3f, 35f, Color(0xFFFF80AB), 38f, 500, DamageElement.POISON, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- MEK LAB BOSSES ---
+    MEK_B1("Sentry Bot", 400f, 1.1f, 16f, Color(0xFFB0BEC5), 28f, 200, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    MEK_B2("Shock Guard", 550f, 1.2f, 20f, Color(0xFF90A4AE), 30f, 250, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    MEK_B3("Tesla Overlord", 750f, 1.0f, 24f, Color(0xFF78909C), 32f, 300, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    MEK_B4("Assault Titan", 1000f, 1.1f, 28f, Color(0xFF546E7A), 34f, 400, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    MEK_B5("Omega Mech Colossus", 1400f, 1.3f, 35f, Color(0xFF37474F), 38f, 500, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5),
+
+    // --- COSMIC CORRIDOR BOSSES ---
+    COSMIC_B1("Stardust Wisp", 400f, 1.1f, 16f, Color(0xFFEA80FC), 28f, 200, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 1),
+    COSMIC_B2("Gravity Prowler", 550f, 1.2f, 20f, Color(0xFFE040FB), 30f, 250, DamageElement.DARK, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 2),
+    COSMIC_B3("Nebula Mage", 750f, 1.0f, 24f, Color(0xFFD500F9), 32f, 300, DamageElement.LIGHTNING, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 3),
+    COSMIC_B4("Star Devourer", 1000f, 1.1f, 28f, Color(0xAA4A148C), 34f, 400, DamageElement.DARK, ArmorType.PLATE, isRanged = false, isElite = true, isStageBoss = true, bossTier = 4),
+    COSMIC_B5("Omega Singularity", 1400f, 1.3f, 35f, Color(0xFF8C9EFF), 38f, 500, DamageElement.DARK, ArmorType.PLATE, isRanged = true, isElite = true, isStageBoss = true, bossTier = 5);
 }
 
 // --- Active Weapon Skill Definitions ---
@@ -535,7 +694,8 @@ data class FloatingText(
     var y: Float,
     val color: Color,
     val size: Float = 14f,
-    var ageFactor: Float = 0f // 0f to 1f, rises up and fades
+    var ageFactor: Float = 0f, // 0f to 1f, rises up and fades
+    val isCrit: Boolean = false
 )
 
 data class Particle(
@@ -605,6 +765,30 @@ data class EquipmentItem(
 )
 
 object EquipmentCatalog {
+    fun findItem(rawId: String): EquipmentItem? {
+        val cleanId = rawId.removeSuffix("_forged")
+        val baseItem = items.find { it.id == cleanId } ?: return null
+        return if (rawId.endsWith("_forged")) {
+            baseItem.copy(
+                id = rawId,
+                name = baseItem.name + " (Forged)",
+                cost = (baseItem.cost * 1.5f).toInt(),
+                bonusMight = baseItem.bonusMight * 1.25f,
+                bonusArmor = baseItem.bonusArmor * 1.25f,
+                bonusSpeed = baseItem.bonusSpeed * 1.25f,
+                bonusMaxHp = baseItem.bonusMaxHp * 1.25f,
+                bonusRegen = baseItem.bonusRegen * 1.25f,
+                bonusMagnet = baseItem.bonusMagnet * 1.25f,
+                bonusGold = baseItem.bonusGold * 1.25f,
+                bonusLifesteal = baseItem.bonusLifesteal * 1.25f,
+                bonusCooldown = baseItem.bonusCooldown * 1.25f,
+                statDesc = baseItem.statDesc + " (Forged +25%)"
+            )
+        } else {
+            baseItem
+        }
+    }
+
     val items = listOf(
         // Weapons (10 Weapon Types)
         EquipmentItem(

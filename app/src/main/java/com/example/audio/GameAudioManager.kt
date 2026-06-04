@@ -2,6 +2,11 @@ package com.example.audio
 
 import android.app.Application
 import android.content.Context
+import javax.inject.Inject
+import javax.inject.Singleton
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.example.data.SettingsManager
+import kotlinx.coroutines.SupervisorJob
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
@@ -22,17 +27,18 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
-class GameAudioManager(
-    private val application: Application,
-    private val scope: CoroutineScope,
-    private val onAudioRefreshNeeded: () -> Unit
+@Singleton
+class GameAudioManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settingsManager: SettingsManager
 ) {
-    private val prefs = application.getSharedPreferences("game_settings", Context.MODE_PRIVATE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    var onAudioRefreshNeeded: (() -> Unit)? = null
 
-    var isMusicEnabled by mutableStateOf(prefs.getBoolean("music_enabled", true))
+    var isMusicEnabled by mutableStateOf(settingsManager.getBoolean("music_enabled", true))
         private set
 
-    var isSfxEnabled by mutableStateOf(prefs.getBoolean("sfx_enabled", true))
+    var isSfxEnabled by mutableStateOf(settingsManager.getBoolean("sfx_enabled", true))
         private set
 
     private var mediaPlayer: MediaPlayer? = null
@@ -45,14 +51,14 @@ class GameAudioManager(
 
     fun updateMusicEnabled(enabled: Boolean) {
         isMusicEnabled = enabled
-        prefs.edit().putBoolean("music_enabled", enabled).apply()
+        settingsManager.saveBoolean("music_enabled", enabled)
         if (enabled) {
             val track = currentPlayingTrack
             currentPlayingTrack = null
             if (track != null) {
                 playBgm(track)
             } else {
-                onAudioRefreshNeeded()
+                onAudioRefreshNeeded?.invoke()
             }
         } else {
             stopMediaPlayerOnly()
@@ -62,7 +68,7 @@ class GameAudioManager(
 
     fun updateSfxEnabled(enabled: Boolean) {
         isSfxEnabled = enabled
-        prefs.edit().putBoolean("sfx_enabled", enabled).apply()
+        settingsManager.saveBoolean("sfx_enabled", enabled)
     }
 
     fun playSpeech(assetName: String) {
@@ -70,7 +76,7 @@ class GameAudioManager(
         stopSpeech()
         scope.launch(Dispatchers.IO) {
             try {
-                val assetFd = application.assets.openFd(assetName)
+                val assetFd = context.assets.openFd(assetName)
                 if (assetFd.length > 0) {
                     val mp = MediaPlayer().apply {
                         setDataSource(assetFd.fileDescriptor, assetFd.startOffset, assetFd.length)
@@ -261,7 +267,7 @@ class GameAudioManager(
 
         bgmJob = scope.launch(Dispatchers.IO) {
             try {
-                val assetFd = application.assets.openFd(assetName)
+                val assetFd = context.assets.openFd(assetName)
                 if (assetFd.length > 0) {
                     val mp = MediaPlayer().apply {
                         setDataSource(assetFd.fileDescriptor, assetFd.startOffset, assetFd.length)

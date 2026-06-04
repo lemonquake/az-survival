@@ -30,6 +30,9 @@ object StructureCollisionData {
         ),
         "wall" to listOf(
             Offset(0.8f, -0.4f), Offset(0.8f, 0.4f), Offset(-0.8f, 0.4f), Offset(-0.8f, -0.4f)
+        ),
+        "wall_alt" to listOf(
+            Offset(0.8f, -0.4f), Offset(0.8f, 0.4f), Offset(-0.8f, 0.4f), Offset(-0.8f, -0.4f)
         )
     )
 }

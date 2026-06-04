@@ -44,9 +44,14 @@ fun CompanionSelectScreen(viewModel: GameViewModel, saveState: SaveState?) {
         CompanionType.PANDA -> saveState?.unlockedPet5 == true
         CompanionType.DRAGONET -> saveState?.unlockedPet6 == true
         CompanionType.FROSTY -> saveState?.unlockedPet7 == true
+        CompanionType.VOID_NEKO -> saveState?.unlockedPet8 == true
+        CompanionType.CYBER_PUP -> saveState?.unlockedPet9 == true
+        CompanionType.GOLD_PIGGY -> saveState?.unlockedPet10 == true
+        CompanionType.GOOPY -> saveState?.unlockedPet11 == true
+        CompanionType.SHADOW_OWL -> saveState?.unlockedPet12 == true
     }
 
-    var selectedTab by remember { mutableStateOf(0) } // 0 = Details, 1 = Passive Boost
+    var selectedTab by remember { mutableStateOf(0) } // 0 = Details, 1 = Passive Boost, 2 = Level Up
 
     LaunchedEffect(selectedIndex) {
         listState.animateScrollToItem(selectedIndex)
@@ -85,6 +90,11 @@ fun CompanionSelectScreen(viewModel: GameViewModel, saveState: SaveState?) {
                     CompanionType.PANDA -> "🐼"
                     CompanionType.DRAGONET -> "🐉"
                     CompanionType.FROSTY -> "🧊"
+                    CompanionType.VOID_NEKO -> "🌌"
+                    CompanionType.CYBER_PUP -> "🐕"
+                    CompanionType.GOLD_PIGGY -> "🐷"
+                    CompanionType.GOOPY -> "🐸"
+                    CompanionType.SHADOW_OWL -> "🦉"
                 }
                 val compUnlocked = when (compItem) {
                     CompanionType.GRIMMY, CompanionType.GOLEM -> true
@@ -93,6 +103,11 @@ fun CompanionSelectScreen(viewModel: GameViewModel, saveState: SaveState?) {
                     CompanionType.PANDA -> saveState?.unlockedPet5 == true
                     CompanionType.DRAGONET -> saveState?.unlockedPet6 == true
                     CompanionType.FROSTY -> saveState?.unlockedPet7 == true
+                    CompanionType.VOID_NEKO -> saveState?.unlockedPet8 == true
+                    CompanionType.CYBER_PUP -> saveState?.unlockedPet9 == true
+                    CompanionType.GOLD_PIGGY -> saveState?.unlockedPet10 == true
+                    CompanionType.GOOPY -> saveState?.unlockedPet11 == true
+                    CompanionType.SHADOW_OWL -> saveState?.unlockedPet12 == true
                 }
 
                 val borderStroke = if (isSelected) {
@@ -228,7 +243,7 @@ fun CompanionSelectScreen(viewModel: GameViewModel, saveState: SaveState?) {
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("📜 DETAILS", "🛡️ PASSIVE BOOST").forEachIndexed { tabIdx, tabLabel ->
+                    listOf("📜 DETAILS", "🛡️ PASSIVE BOOST", "🐾 LEVEL UP").forEachIndexed { tabIdx, tabLabel ->
                         val isTabSelected = selectedTab == tabIdx
                         val tabBg = if (isTabSelected) comp.color else Color.Transparent
                         val tabTextColor = if (isTabSelected) Color.White else ImmersiveTextSecondary
@@ -305,6 +320,108 @@ fun CompanionSelectScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                 )
                             }
                         }
+                        2 -> {
+                            val petLvl = viewModel.getPetLevel(comp)
+                            val petExp = viewModel.getPetExp(comp)
+                            val expNeeded = viewModel.getExpNeededForPetLevel(petLvl)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "🐾 COMPANION PROGRESS",
+                                    color = DeepGoldColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                if (!isUnlocked) {
+                                    Text(
+                                        text = "Recruit ${comp.displayName} using Gold to unlock their leveling progress system and gain passive combat support!",
+                                        color = ImmersiveTextSecondary,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp
+                                    )
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Level $petLvl Supporter",
+                                            color = comp.color,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                        Text(
+                                            text = "EXP: $petExp / $expNeeded",
+                                            color = LightGoldColor,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+
+                                    // Experience bar with glowing gradient
+                                    val progressFraction = (petExp.toFloat() / expNeeded.toFloat()).coerceIn(0f, 1f)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(14.dp)
+                                            .background(Color(0xFF0F0A06), shape = RoundedCornerShape(7.dp))
+                                            .border(BorderStroke(1.dp, ImmersiveBorder), shape = RoundedCornerShape(7.dp))
+                                            .padding(1.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxHeight()
+                                                .fillMaxWidth(progressFraction)
+                                                .background(
+                                                    brush = Brush.horizontalGradient(
+                                                        listOf(Color(0xFF00FF87), Color(0xFF60EFFF))
+                                                    ),
+                                                    shape = RoundedCornerShape(6.dp)
+                                                )
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(2.dp))
+
+                                    Text(
+                                        text = "Level-Scaling Attribute Bonuses:",
+                                        color = ImmersiveTextMain,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+
+                                    val scaledStatsText = when (comp) {
+                                        CompanionType.GRIMMY -> "• Current Slit Damage: ${20 + (petLvl - 1) * 10} base DMG (scales +10 per level)\n• Slices nearby foes every 2 seconds."
+                                        CompanionType.GOLEM -> "• Current Armor Reinforcement: +${3 + (petLvl - 1)} Defense (scales +1 per level)\n• Slams nearby hostiles backward periodically."
+                                        CompanionType.FENIX -> "• Piercing Embers Level Scale: Level $petLvl\n• Shoots multiple fiery trails that pierce enemies."
+                                        CompanionType.PIXIE -> "• Magnet Range: +${50 + (petLvl - 1) * 10} range (scales +10 per level)\n• Passive Healing: +${5 + (petLvl - 1) * 2} HP restored every 4s."
+                                        CompanionType.PANDA -> "• Active Might Boost: +${15 + (petLvl - 1) * 5}% player damage (scales +5% per level)\n• Spawns protective bamboo particles."
+                                        CompanionType.DRAGONET -> "• Homing Fireball Damage: ${30 + (petLvl - 1) * 15} base DMG (scales +15 per level)\n• Periodically shoots fireballs at targets."
+                                        CompanionType.FROSTY -> "• Freezing Aura Duration: ${"%.1f".format(1.5 + (petLvl - 1) * 0.3)}s freeze (scales +0.3s per level)\n• Periodically slows and locks nearby foes."
+                                        CompanionType.VOID_NEKO -> "• Passive Magnet Range: +${80 + (petLvl - 1) * 20} range (scales +20 per level)\n• Pulls experience gems and gold coins closer."
+                                        CompanionType.CYBER_PUP -> "• Shockwave Damage: ${40 + (petLvl - 1) * 15} DMG (scales +15 per level)\n• Shock Stun Duration: ${"%.1f".format(1.2 + (petLvl - 1) * 0.2)}s static stun."
+                                        CompanionType.GOLD_PIGGY -> "• Gold Yield Multiplier: +${50 + (petLvl - 1) * 10}% extra gold (scales +10% per level)\n• Piggy Feast Heal: +${3 + (petLvl - 1)} HP every 2s."
+                                        CompanionType.GOOPY -> "• Puddle Damage: ${25 + (petLvl - 1) * 10} toxic DMG per tick (scales +10 per level)\n• Drips corrosive poison puddles continuously."
+                                        CompanionType.SHADOW_OWL -> "• Shadow Armor Debuff: +${20 + (petLvl - 1) * 5}% DMG Amplification (scales +5% per level)\n• Movement Slow Aura: -25% enemy movement speed."
+                                    }
+
+                                    Text(
+                                        text = scaledStatsText,
+                                        color = ImmersiveTextSecondary,
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 14.sp
+                                    )
+
+                                    Text(
+                                        text = "💡 Defeat Bosses during survival stages to earn +1 Pet EXP!",
+                                        color = DeepGoldColor,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -358,6 +475,11 @@ fun CompanionSelectScreen(viewModel: GameViewModel, saveState: SaveState?) {
                     CompanionType.PANDA -> "panda"
                     CompanionType.DRAGONET -> "dragonet"
                     CompanionType.FROSTY -> "frosty"
+                    CompanionType.VOID_NEKO -> "pet8"
+                    CompanionType.CYBER_PUP -> "pet9"
+                    CompanionType.GOLD_PIGGY -> "pet10"
+                    CompanionType.GOOPY -> "pet11"
+                    CompanionType.SHADOW_OWL -> "pet12"
                     else -> ""
                 }
                 val canAfford = (saveState?.gold ?: 0) >= comp.unlockCost

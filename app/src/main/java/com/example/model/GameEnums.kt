@@ -39,4 +39,6 @@ sealed interface ScreenState {
     object Encyclopedia : ScreenState
     object BlackMarket : ScreenState
     object Town : ScreenState
+    object Marketplace : ScreenState
+    object LeodonesResidence : ScreenState
 }

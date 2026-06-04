@@ -31,6 +31,11 @@ data class SaveState(
     val unlockedPet5: Boolean = false, // Panda
     val unlockedPet6: Boolean = false, // Dragonet
     val unlockedPet7: Boolean = false, // Frosty
+    val unlockedPet8: Boolean = false, // Void Neko
+    val unlockedPet9: Boolean = false, // Cyber Hound
+    val unlockedPet10: Boolean = false, // King Piggy
+    val unlockedPet11: Boolean = false, // Neon Goopy
+    val unlockedPet12: Boolean = false, // Shadow Owl
     
     // TOWN UPGRADES AND PASSIVES
     val townLevel: Int = 1,
@@ -79,5 +84,59 @@ data class SaveState(
     val runAbilities: String = "",   // Format: "id:level,id:level"
     val runPassives: String = "",     // Format: "id:level,id:level"
     val runShowPortals: Boolean = false,
-    val runBossSpawned: Boolean = false
+    val runBossSpawned: Boolean = false,
+    val heroLevelsString: String = "AZRIN:1:0,AZRAEL:1:0,EZEKIEL:1:0,RAPHAEL:1:0,AZAZEL:1:0,ONNEL:1:0,GREGGY:1:0,ALJAY:1:0",
+    val petLevelsString: String = "GRIMMY:1:0,GOLEM:1:0,FENIX:1:0,PIXIE:1:0,PANDA:1:0,DRAGONET:1:0,FROSTY:1:0,VOID_NEKO:1:0,CYBER_PUP:1:0,GOLD_PIGGY:1:0,GOOPY:1:0,SHADOW_OWL:1:0",
+    val heroElementAffinitiesString: String = "AZRIN:1,AZRAEL:1,EZEKIEL:1,RAPHAEL:1,AZAZEL:1,ONNEL:1,GREGGY:1,ALJAY:1",
+    val itemImbuementsString: String = "",
+    val heroStatsString: String = "AZRIN:0:0:1,AZRAEL:0:0:1,EZEKIEL:0:0:1,RAPHAEL:0:0:1,AZAZEL:0:0:1,ONNEL:0:0:1,GREGGY:0:0:1,ALJAY:0:0:1"
 )
+
+fun SaveState.parseHeroStats(): Map<String, Triple<Int, Int, Int>> {
+    val map = mutableMapOf<String, Triple<Int, Int, Int>>()
+    val s = this.heroStatsString.takeIf { it.isNotEmpty() } ?: "AZRIN:0:0:1,AZRAEL:0:0:1,EZEKIEL:0:0:1,RAPHAEL:0:0:1,AZAZEL:0:0:1,ONNEL:0:0:1,GREGGY:0:0:1,ALJAY:0:0:1"
+    s.split(",").forEach { part ->
+        val tokens = part.split(":")
+        if (tokens.size == 4) {
+            val heroName = tokens[0]
+            val kills = tokens[1].toIntOrNull() ?: 0
+            val deaths = tokens[2].toIntOrNull() ?: 0
+            val mapLevel = tokens[3].toIntOrNull() ?: 1
+            map[heroName] = Triple(kills, deaths, mapLevel)
+        }
+    }
+    return map
+}
+
+fun SaveState.parseHeroElementAffinities(): Map<String, Int> {
+    val map = mutableMapOf<String, Int>()
+    val s = this.heroElementAffinitiesString.takeIf { it.isNotEmpty() } ?: "AZRIN:1,AZRAEL:1,EZEKIEL:1,RAPHAEL:1,AZAZEL:1,ONNEL:1,GREGGY:1,ALJAY:1"
+    s.split(",").forEach { part ->
+        val tokens = part.split(":")
+        if (tokens.size == 2) {
+            val heroName = tokens[0]
+            val lvl = tokens[1].toIntOrNull() ?: 1
+            map[heroName] = lvl
+        }
+    }
+    return map
+}
+
+fun SaveState.parseItemImbuements(): Map<String, com.example.model.DamageElement> {
+    val map = mutableMapOf<String, com.example.model.DamageElement>()
+    val s = this.itemImbuementsString.takeIf { it.isNotEmpty() } ?: ""
+    if (s.isEmpty()) return map
+    s.split(",").forEach { part ->
+        val tokens = part.split(":")
+        if (tokens.size == 2) {
+            val itemId = tokens[0]
+            val elemName = tokens[1]
+            val elem = com.example.model.DamageElement.values().find { it.name == elemName }
+            if (elem != null) {
+                map[itemId] = elem
+            }
+        }
+    }
+    return map
+}
+

@@ -72,6 +72,16 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
     val screenWidth = configuration.screenWidthDp.dp
     val screenHeight = configuration.screenHeightDp.dp
 
+    val infiniteTransition = rememberInfiniteTransition(label = "ultimate_runic")
+    val rotationAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(6000, easing = androidx.compose.animation.core.LinearEasing)
+        ),
+        label = "rotation"
+    )
+
     // Terrain and Obstacle Textures
     val grassForestTex = rememberAssetImage("grass_forest.png")
     val grassVolcanicTex = rememberAssetImage("grass_volcanic.png")
@@ -190,8 +200,12 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
             val drawH = size.height
             val centerScreenX = drawW / 2f
             val centerScreenY = drawH / 2f
+            val cameraZoom = 1.30f // Zoom in by at least 30%
 
-            // --- 1. Procedural Infinite Floor Map Background Layout ---
+            withTransform({
+                scale(cameraZoom, cameraZoom, pivot = Offset(centerScreenX, centerScreenY))
+            }) {
+                // --- 1. Procedural Infinite Floor Map Background Layout ---
             val tileWidth = 140f
             val startCol = ((viewModel.playerX - centerScreenX) / tileWidth).toInt() - 1
             val endCol = ((viewModel.playerX + centerScreenX) / tileWidth).toInt() + 1
@@ -508,9 +522,15 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
                 viewModel.floatingTexts.forEach { text ->
                     val tx = text.x - viewModel.playerX + centerScreenX
                     val ty = text.y - viewModel.playerY + centerScreenY
+                    
+                    // Quick pop animation
+                    val popFactor = (1f - text.ageFactor * 2.5f).coerceIn(0f, 1f)
+                    val baseSize = if (text.isCrit) 20f else 14f
+                    val scale = 1f + 0.6f * popFactor
+                    
                     drawContext.canvas.nativeCanvas.apply {
                         floatingTextPaint.color = text.color.toArgb()
-                        floatingTextPaint.textSize = text.size * density
+                        floatingTextPaint.textSize = baseSize * scale * density
                         floatingTextPaint.alpha = ((1f - text.ageFactor).coerceIn(0f, 1f) * 255).toInt()
                         drawText(text.text, tx, ty, floatingTextPaint)
                     }
@@ -529,7 +549,209 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
                     )
                 }
             }
-        }
+
+            // --- 9.5. Render Epic Ultimate Abilities Visual Animations ---
+            if (viewModel.ultimateActiveDurationTicks > 0L && viewModel.activeUltimateHero != null) {
+                val activeHero = viewModel.activeUltimateHero!!
+                val ultLvl = viewModel.activeUltimateLevel
+                val ultDuration = viewModel.ultimateActiveDurationTicks.toFloat()
+                
+                when (activeHero) {
+                    HeroType.AZRIN -> {
+                        val angle = if (viewModel.isFacingLeft) Math.PI.toFloat() else 0f
+                        val progress = 1f - (ultDuration / 30f)
+                        val arrowX = centerScreenX + cos(angle) * progress * 800f
+                        val arrowY = centerScreenY + sin(angle) * progress * 800f
+                        
+                        drawCircle(
+                            color = Color(0x33AEEA00),
+                            radius = 60f + progress * 240f,
+                            center = Offset(arrowX, arrowY)
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.8f * (1f - progress)),
+                            radius = 15f + progress * 60f,
+                            center = Offset(arrowX, arrowY)
+                        )
+                    }
+                    HeroType.AZRAEL -> {
+                        val age = 120f - ultDuration
+                        val cycle = (age / 12f).toInt()
+                        val pulse = (age % 12f) / 12f
+                        
+                        val rng = java.util.Random(cycle.toLong() * 9999L)
+                        val rx = centerScreenX + (rng.nextFloat() * 400f - 200f)
+                        val ry = centerScreenY + (rng.nextFloat() * 400f - 200f)
+                        
+                        drawCircle(
+                            color = Color(0xFFaa00ff).copy(alpha = 0.25f * (1f - pulse)),
+                            radius = pulse * (100f + ultLvl * 20f),
+                            center = Offset(rx, ry)
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.6f * (1f - pulse)),
+                            radius = pulse * (100f + ultLvl * 20f),
+                            center = Offset(rx, ry),
+                            style = Stroke(3f)
+                        )
+                    }
+                    HeroType.EZEKIEL -> {
+                        val angle = (viewModel.gameTimeTicks * 0.12f)
+                        val hammerX = centerScreenX + cos(angle) * (110f + ultLvl * 10f)
+                        val hammerY = centerScreenY + sin(angle) * (110f + ultLvl * 10f)
+                        
+                        drawCircle(
+                            color = Color(0x22FFA000),
+                            radius = 45f,
+                            center = Offset(centerScreenX, centerScreenY)
+                        )
+                        drawCircle(
+                            color = Color(0xFFFFD700),
+                            radius = 45f,
+                            center = Offset(centerScreenX, centerScreenY),
+                            style = Stroke(2f)
+                        )
+                        
+                        drawCircle(
+                            color = Color(0xFFFFD700),
+                            radius = 22f + ultLvl * 2f,
+                            center = Offset(hammerX, hammerY)
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = 12f,
+                            center = Offset(hammerX, hammerY)
+                        )
+                        drawLine(
+                            color = Color(0xFFFFA000),
+                            start = Offset(hammerX - 15f, hammerY),
+                            end = Offset(hammerX + 15f, hammerY),
+                            strokeWidth = 4f
+                        )
+                        drawLine(
+                            color = Color(0xFFFFA000),
+                            start = Offset(hammerX, hammerY - 15f),
+                            end = Offset(hammerX, hammerY + 15f),
+                            strokeWidth = 4f
+                        )
+                    }
+                    HeroType.RAPHAEL -> {
+                        val progress = ultDuration / 60f
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color.White.copy(alpha = 0.75f * progress), Color(0xFFFFD700).copy(alpha = 0.4f * progress)),
+                                center = Offset(centerScreenX, centerScreenY),
+                                radius = drawW * 0.8f
+                            ),
+                            topLeft = Offset(0f, 0f),
+                            size = Size(drawW, drawH)
+                        )
+                        
+                        drawCircle(
+                            color = Color.White,
+                            radius = 80f * progress,
+                            center = Offset(centerScreenX, centerScreenY)
+                        )
+                        drawCircle(
+                            color = Color(0xFFFFD700),
+                            radius = 120f * progress,
+                            center = Offset(centerScreenX, centerScreenY),
+                            style = Stroke(6f)
+                        )
+                    }
+                    HeroType.AZAZEL -> {
+                        val progress = 1f - (ultDuration / 150f)
+                        val rotation = progress * 720f
+                        
+                        repeat(3) { idx ->
+                            val offsetAngle = idx * 120 * (Math.PI / 180f) + rotation * (Math.PI / 180f)
+                            val rx = centerScreenX + cos(offsetAngle).toFloat() * 160f
+                            val ry = centerScreenY + sin(offsetAngle).toFloat() * 160f
+                            
+                            drawCircle(
+                                color = Color.Black,
+                                radius = 28f + ultLvl * 5f,
+                                center = Offset(rx, ry)
+                            )
+                            drawCircle(
+                                color = Color(0xFFaa00ff),
+                                radius = (28f + ultLvl * 5f) * (1.1f + 0.1f * sin(viewModel.tickTimerCycle * 8f)),
+                                center = Offset(rx, ry),
+                                style = Stroke(4f)
+                            )
+                            repeat(4) { sIdx ->
+                                val sRad = (28f + ultLvl * 5f) * (1.2f + sIdx * 0.3f)
+                                drawArc(
+                                    color = Color(0xFF00E5FF).copy(alpha = 0.4f),
+                                    startAngle = sIdx * 90f + rotation,
+                                    sweepAngle = 45f,
+                                    useCenter = false,
+                                    topLeft = Offset(rx - sRad, ry - sRad),
+                                    size = Size(sRad * 2f, sRad * 2f),
+                                    style = Stroke(1.5f)
+                                )
+                            }
+                        }
+                    }
+                    HeroType.ONNEL -> {
+                        val sx = viewModel.onnelSanctuaryX - viewModel.playerX + centerScreenX
+                        val sy = viewModel.onnelSanctuaryY - viewModel.playerY + centerScreenY
+                        val progress = ultDuration / 300f
+                        
+                        drawCircle(
+                            color = Color(0x184CAF50),
+                            radius = 200f,
+                            center = Offset(sx, sy)
+                        )
+                        drawCircle(
+                            color = Color(0xFF81C784).copy(alpha = 0.6f * progress),
+                            radius = 200f,
+                            center = Offset(sx, sy),
+                            style = Stroke(3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(15f, 15f), rotationAngle))
+                        )
+                        drawCircle(
+                            color = Color(0xFFFFD700).copy(alpha = 0.4f * progress),
+                            radius = 120f,
+                            center = Offset(sx, sy),
+                            style = Stroke(1.5f)
+                        )
+                    }
+                    HeroType.GREGGY -> {
+                        val progress = 1f - (ultDuration / 40f)
+                        drawCircle(
+                            color = Color(0xFFFFD700).copy(alpha = 0.35f * (1f - progress)),
+                            radius = progress * 350f,
+                            center = Offset(centerScreenX, centerScreenY),
+                            style = Stroke(5f)
+                        )
+                    }
+                    HeroType.ALJAY -> {
+                        val rng = java.util.Random((viewModel.gameTimeTicks / 5).toLong())
+                        
+                        repeat(5) {
+                            val x1 = centerScreenX + (rng.nextFloat() * 800f - 400f)
+                            val y1 = centerScreenY + (rng.nextFloat() * 600f - 300f)
+                            val x2 = x1 + (rng.nextFloat() * 300f - 150f)
+                            val y2 = y1 + (rng.nextFloat() * 300f - 150f)
+                            
+                            drawLine(
+                                color = Color(0xFF00E5FF),
+                                start = Offset(x1, y1),
+                                end = Offset(x2, y2),
+                                strokeWidth = 5f
+                            )
+                            drawLine(
+                                color = Color.White,
+                                start = Offset(x1, y1),
+                                end = Offset(x2, y2),
+                                strokeWidth = 2f
+                            )
+                        }
+                    }
+                }
+            } // end of ultimate check
+        } // end of withTransform
+    } // end of Canvas
 
         // --- Heads-Up Display HUD indicators (Top panel alignment) ---
         Column(
@@ -647,10 +869,11 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
             ) {
                 Button(
                     onClick = {
+                        viewModel.characterUiActiveTab = 0
                         viewModel.isPaused = true
                         viewModel.showCharacterUi = true
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3E2723)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E1C0C)),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, DeepGoldColor),
@@ -666,6 +889,54 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = "HERO",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Button(
+                    onClick = {
+                        viewModel.characterUiActiveTab = 3
+                        viewModel.isPaused = true
+                        viewModel.showCharacterUi = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF132F23)),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, Color(0xFF81C784)),
+                    modifier = Modifier.height(28.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "🐾 PET",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Button(
+                    onClick = {
+                        viewModel.characterUiActiveTab = 6
+                        viewModel.isPaused = true
+                        viewModel.showCharacterUi = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E140B)),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, LightGoldColor),
+                    modifier = Modifier.height(28.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "👤 PLAYER",
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black
@@ -876,7 +1147,7 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "â­ LEVEL UP COMPLETED â­",
+                            text = "⭐ LEVEL UP COMPLETED ⭐",
                             color = LightGoldColor,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -962,6 +1233,13 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
                         }
 
                         // --- SECTION B: CHOOSE NEW UPGRADE ---
+                        JuicyLottieAnimation(
+                            assetName = "victory_screen.json",
+                            modifier = Modifier
+                                .size(72.dp)
+                                .align(Alignment.CenterHorizontally)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.align(Alignment.Start).padding(vertical = 4.dp)
@@ -1026,12 +1304,12 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
                                                         .background(Color(0xFFE65100), shape = RoundedCornerShape(4.dp))
                                                         .padding(horizontal = 4.dp, vertical = 1.dp)
                                                 ) {
-                                                    Text("NEW! ðŸ†•", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                                    Text("NEW! 🆕", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                                                 }
                                             } else {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Text("Lv.$currentLevel", color = Color.LightGray, fontSize = 9.sp)
-                                                    Text(" âž” ", color = Color.Gray, fontSize = 9.sp)
+                                                    Text(" ➜ ", color = Color.Gray, fontSize = 9.sp)
                                                     Text("Lv.${currentLevel + 1}", color = Color(0xFF00E676), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                                     Text(" (+1)", color = Color(0xFF00E676), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                                                 }
@@ -1055,7 +1333,7 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("ðŸ“ˆ ", fontSize = 8.sp)
+                                            Text("📈 ", fontSize = 8.sp)
                                             Text(
                                                 text = getPassiveNextBenefitText(passive.id, currentLevel),
                                                 color = Color(0xFF00E676),
@@ -1130,6 +1408,101 @@ fun ActiveGameScreen(viewModel: GameViewModel) {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // --- 9.9. Floating ULTIMATE button overlay (bottom-right, beside Dash) ---
+        val pulseScale by infiniteTransition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.08f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+            ),
+            label = "pulse"
+        )
+        val finalScale = if (viewModel.ultimateCooldownTicks <= 0L) pulseScale else 1.0f
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(bottom = 90.dp, end = 104.dp)
+                .size(68.dp)
+                .graphicsLayer(scaleX = finalScale, scaleY = finalScale)
+                .background(Color(0xFF1E140B).copy(alpha = 0.85f), shape = RoundedCornerShape(34.dp))
+                .border(2.dp, if (viewModel.ultimateCooldownTicks <= 0L) DeepGoldColor else Color.Gray.copy(alpha = 0.4f), shape = RoundedCornerShape(34.dp))
+                .clip(RoundedCornerShape(34.dp))
+                .clickable(enabled = viewModel.ultimateCooldownTicks <= 0L && !viewModel.isPlayerDowned && !viewModel.isPaused) {
+                    viewModel.triggerUltimate()
+                }
+        ) {
+            val ringColor = if (viewModel.ultimateCooldownTicks <= 0L) DeepGoldColor else Color.Gray.copy(alpha = 0.3f)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                withTransform({
+                    rotate(rotationAngle)
+                }) {
+                    drawCircle(
+                        color = ringColor,
+                        radius = size.minDimension / 2f - 4f,
+                        style = Stroke(
+                            width = 2.5f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f), 0f)
+                        )
+                    )
+                }
+            }
+
+            if (viewModel.ultimateCooldownTicks > 0L) {
+                val baseCd = viewModel.getBaseUltimateCooldownTicks(viewModel.selectedHero)
+                val actualCd = (baseCd * (1f - (viewModel.getHeroLevel(viewModel.selectedHero) - 1) * 0.05f))
+                val cooldownProgress = viewModel.ultimateCooldownTicks.toFloat() / actualCd
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawArc(
+                        color = Color.Black.copy(alpha = 0.6f),
+                        startAngle = -90f,
+                        sweepAngle = cooldownProgress * 360f,
+                        useCenter = true
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                if (viewModel.ultimateCooldownTicks > 0L) {
+                    val secs = String.format("%.1f", viewModel.ultimateCooldownTicks / 60f)
+                    Text(
+                        text = "${secs}s",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                } else {
+                    val ultIcon = when (viewModel.selectedHero) {
+                        HeroType.AZRIN -> Icons.Default.AutoAwesome
+                        HeroType.AZRAEL -> Icons.Default.FlashOn
+                        HeroType.EZEKIEL -> Icons.Default.Shield
+                        HeroType.RAPHAEL -> Icons.Default.Flare
+                        HeroType.AZAZEL -> Icons.Default.BlurCircular
+                        HeroType.ONNEL -> Icons.Default.AddModerator
+                        HeroType.GREGGY -> Icons.Default.Campaign
+                        HeroType.ALJAY -> Icons.Default.OfflineBolt
+                    }
+                    Icon(
+                        imageVector = ultIcon,
+                        contentDescription = "Ultimate",
+                        tint = DeepGoldColor,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Text(
+                        text = "ULTIMATE",
+                        color = DeepGoldColor,
+                        fontSize = 7.sp,
+                        fontWeight = FontWeight.Black
+                    )
                 }
             }
         }

@@ -25,6 +25,8 @@ import androidx.compose.ui.geometry.Offset
 import com.example.model.*
 import com.example.data.SaveState
 import com.example.viewmodel.GameViewModel
+import androidx.compose.ui.window.Dialog
+import com.airbnb.lottie.compose.LottieConstants
 
 @Composable
 fun RoguelikeShopScreen(viewModel: GameViewModel, saveState: SaveState?) {
@@ -46,7 +48,9 @@ fun RoguelikeShopScreen(viewModel: GameViewModel, saveState: SaveState?) {
         ) {
             Button(
                 onClick = {
-                    if (viewModel.cameFromTown) {
+                    if (viewModel.cameFromMarketplace) {
+                        viewModel.navigateTo(ScreenState.Marketplace)
+                    } else if (viewModel.cameFromTown) {
                         viewModel.navigateTo(ScreenState.Town)
                     } else {
                         viewModel.navigateTo(ScreenState.MainMenu)
@@ -284,6 +288,10 @@ fun BlackMarketScreen(viewModel: GameViewModel, saveState: SaveState?) {
     var selectedCategory by remember { mutableStateOf("All") }
     val categories = listOf("All", "Weapon", "Armor", "Headgear", "Gauntlets", "Boots", "Accessory")
 
+    var showChestDialog by remember { mutableStateOf(false) }
+    var revealedItem by remember { mutableStateOf<EquipmentItem?>(null) }
+    var chestAnimationStage by remember { mutableStateOf(0) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -303,7 +311,9 @@ fun BlackMarketScreen(viewModel: GameViewModel, saveState: SaveState?) {
         ) {
             Button(
                 onClick = {
-                    if (viewModel.cameFromTown) {
+                    if (viewModel.cameFromMarketplace) {
+                        viewModel.navigateTo(ScreenState.Marketplace)
+                    } else if (viewModel.cameFromTown) {
                         viewModel.navigateTo(ScreenState.Town)
                     } else {
                         viewModel.navigateTo(ScreenState.MainMenu)
@@ -313,7 +323,9 @@ fun BlackMarketScreen(viewModel: GameViewModel, saveState: SaveState?) {
                 border = BorderStroke(1.5.dp, ImmersiveBorder),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.bouncyClickable {
-                    if (viewModel.cameFromTown) {
+                    if (viewModel.cameFromMarketplace) {
+                        viewModel.navigateTo(ScreenState.Marketplace)
+                    } else if (viewModel.cameFromTown) {
                         viewModel.navigateTo(ScreenState.Town)
                     } else {
                         viewModel.navigateTo(ScreenState.MainMenu)
@@ -387,6 +399,99 @@ fun BlackMarketScreen(viewModel: GameViewModel, saveState: SaveState?) {
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (selectedCategory == "All") {
+                item {
+                    val cost = 375
+                    val canAfford = gold >= cost
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF3E2723)),
+                        border = BorderStroke(2.dp, LightGoldColor),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp).fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .background(Color(0x33000000), shape = RoundedCornerShape(10.dp))
+                                    .border(1.dp, DeepGoldColor, shape = RoundedCornerShape(10.dp))
+                            ) {
+                                Text(text = "🎁", fontSize = 32.sp)
+                            }
+                            
+                            Spacer(modifier = Modifier.width(14.dp))
+                            
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "MYSTERY ELDRITCH CRATE",
+                                    color = LightGoldColor,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Serif
+                                )
+                                Text(
+                                    text = "Unseal to receive a random high-end gear piece from the Black Market.",
+                                    color = Color.LightGray,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    modifier = Modifier.padding(vertical = 3.dp)
+                                )
+                                Text(
+                                    text = "Guaranteed new item if available!",
+                                    color = Color(0xFF00E676),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            
+                            Spacer(modifier = Modifier.width(8.dp))
+                            
+                            Button(
+                                onClick = {
+                                    val boughtIds = saveState?.purchasedItemIds?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+                                    val unowned = EquipmentCatalog.items.filter { !boughtIds.contains(it.id) }
+                                    val chosen = if (unowned.isNotEmpty()) unowned.random() else EquipmentCatalog.items.random()
+                                    
+                                    revealedItem = chosen
+                                    chestAnimationStage = 0
+                                    showChestDialog = true
+                                    viewModel.purchaseMysteryChest(chosen, cost = 375)
+                                    viewModel.playSynthSfx("levelup")
+                                },
+                                enabled = canAfford,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (canAfford) Color(0xFFFF9100) else Color(0x33000000)
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.bouncyClickable(enabled = canAfford) {
+                                    val boughtIds = saveState?.purchasedItemIds?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+                                    val unowned = EquipmentCatalog.items.filter { !boughtIds.contains(it.id) }
+                                    val chosen = if (unowned.isNotEmpty()) unowned.random() else EquipmentCatalog.items.random()
+                                    
+                                    revealedItem = chosen
+                                    chestAnimationStage = 0
+                                    showChestDialog = true
+                                    viewModel.purchaseMysteryChest(chosen, cost = 375)
+                                    viewModel.playSynthSfx("levelup")
+                                }
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("UNSEAL", fontSize = 11.sp, fontWeight = FontWeight.Black, color = Color.White)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("$cost", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = LightGoldColor)
+                                        Text("🪙", fontSize = 10.sp, modifier = Modifier.padding(start = 2.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            
             items(filteredList) { item ->
                 val isItemBought = viewModel.isPurchased(item.id)
                 val isItemEquipped = viewModel.isEquipped(item.id)
@@ -456,7 +561,8 @@ fun BlackMarketScreen(viewModel: GameViewModel, saveState: SaveState?) {
                         Column(horizontalAlignment = Alignment.End) {
                             if (!isItemBought) {
                                 // Buy action
-                                val canAfford = gold >= item.cost
+                                val displayCost = (item.cost * 0.75f).toInt()
+                                val canAfford = gold >= displayCost
                                 Button(
                                     onClick = { viewModel.purchaseEquipmentItem(item.id) },
                                     enabled = canAfford,
@@ -471,7 +577,7 @@ fun BlackMarketScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("BUY", fontSize = 10.sp, fontWeight = FontWeight.Black)
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("${item.cost}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                            Text("$displayCost", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                             Text("🪙", fontSize = 10.sp, modifier = Modifier.padding(start = 2.dp))
                                         }
                                     }
@@ -510,6 +616,97 @@ fun BlackMarketScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                         Text("EQUIP", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showChestDialog && revealedItem != null) {
+            Dialog(onDismissRequest = { showChestDialog = false }) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E140B)),
+                    border = BorderStroke(2.dp, DeepGoldColor),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                        .clickable(enabled = chestAnimationStage == 0) {
+                            chestAnimationStage = 1
+                        }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (chestAnimationStage == 0) {
+                            Text(
+                                text = "UNSEALING ELDRITCH CRATE...",
+                                color = LightGoldColor,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(bottom = 12.dp)
+                            )
+                            JuicyLottieAnimation(
+                                assetName = "chest_opening.json",
+                                modifier = Modifier.size(200.dp)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "TAP TO SKIP REVEAL",
+                                color = Color.Gray,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            LaunchedEffect(Unit) {
+                                kotlinx.coroutines.delay(2000)
+                                chestAnimationStage = 1
+                            }
+                        } else {
+                            Text(
+                                text = "CRATE UNSEALED!",
+                                color = Color(0xFF00E676),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(bottom = 14.dp)
+                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .background(Color(0x33000000), shape = RoundedCornerShape(12.dp))
+                                    .border(1.5.dp, DeepGoldColor, shape = RoundedCornerShape(12.dp))
+                            ) {
+                                Text(text = revealedItem!!.emoji, fontSize = 40.sp)
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = revealedItem!!.name,
+                                color = LightGoldColor,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "[${revealedItem!!.category}]",
+                                color = Color.LightGray,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            Text(
+                                text = "Bonus: ${revealedItem!!.statDesc}",
+                                color = Color(0xFF00E676),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                            Spacer(modifier = Modifier.height(20.dp))
+                            Button(
+                                onClick = { showChestDialog = false },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF388E3C)),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("CLAIM REWARD", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
                             }
                         }
                     }

@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -646,6 +647,142 @@ object GameSprites {
                         drawCircle(Color(0xFF00B0FF), radius = 1.2f, center = Offset(2f, -1f))
                     }
                 }
+
+                CompanionType.VOID_NEKO -> {
+                    // Floating dark celestial cat
+                    drawCircle(Color(0xFF120B24), radius = 6.5f, center = Offset(0f, -2f)) // dark purple head
+                    drawCircle(Color(0xFF4A148C), radius = 5.5f, center = Offset(0f, 4f))  // purple body
+                    
+                    // Kitty Ears
+                    val leftEar = Path().apply {
+                        moveTo(-6f, -6f); lineTo(-2f, -8f); lineTo(-3f, -2f); close()
+                    }
+                    drawPath(leftEar, color = Color(0xFF4A148C))
+                    val rightEar = Path().apply {
+                        moveTo(6f, -6f); lineTo(2f, -8f); lineTo(3f, -2f); close()
+                    }
+                    drawPath(rightEar, color = Color(0xFF4A148C))
+
+                    // Glowing cat eyes
+                    drawCircle(Color(0xFF00E5FF), radius = 1.2f, center = Offset(-2f, -3f))
+                    drawCircle(Color(0xFF00E5FF), radius = 1.2f, center = Offset(2f, -3f))
+
+                    // Orbiting purple nebula rings
+                    val ringAngle = tickTimer * 4f
+                    withTransform({
+                        rotate(ringAngle)
+                    }) {
+                        drawArc(
+                            color = Color(0xFFE040FB),
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = Offset(-11f, -11f),
+                            size = Size(22f, 22f),
+                            style = Stroke(1.5f)
+                        )
+                    }
+                }
+
+                CompanionType.CYBER_PUP -> {
+                    // Sleek cyber hound
+                    drawRoundRect(
+                        color = Color(0xFF37474F), // dark metallic body
+                        topLeft = Offset(-7f, -1f),
+                        size = Size(14f, 8f),
+                        cornerRadius = CornerRadius(2f, 2f)
+                    )
+                    drawCircle(Color(0xFF455A64), radius = 4.5f, center = Offset(5f, -4f)) // head
+                    
+                    // Cyber ears
+                    val lEar = Path().apply { moveTo(2f, -7f); lineTo(5f, -9f); lineTo(4f, -4f); close() }
+                    drawPath(lEar, color = Color(0xFF00E5FF))
+                    
+                    // Cyan visor
+                    drawRect(Color(0xFF00E5FF), topLeft = Offset(4f, -5f), size = Size(3f, 2f))
+                    
+                    // Cyber tail
+                    drawRect(Color(0xFF00E5FF), topLeft = Offset(-9f, -1f), size = Size(3f, 1.5f))
+                    
+                    // Electric sparks
+                    if (tickTimer % 1.5f < 0.3f) {
+                        drawCircle(Color.White, radius = 1.5f, center = Offset(0f, -8f))
+                    }
+                }
+
+                CompanionType.GOLD_PIGGY -> {
+                    // Golden Piggy
+                    drawCircle(Color(0xFFFF80AB), radius = 7f, center = Offset(0f, 2f)) // body
+                    drawCircle(Color(0xFFFF80AB), radius = 4.5f, center = Offset(4f, -2f)) // head
+                    
+                    // Snout
+                    drawRoundRect(Color(0xFFFF4081), topLeft = Offset(6f, -3f), size = Size(3f, 2f), cornerRadius = CornerRadius(1f, 1f))
+                    
+                    // Golden crown
+                    val crown = Path().apply {
+                        moveTo(1f, -6f)
+                        lineTo(-1f, -10f)
+                        lineTo(3f, -8f)
+                        lineTo(7f, -10f)
+                        lineTo(5f, -6f)
+                        close()
+                    }
+                    drawPath(crown, color = Color(0xFFFFD700))
+                    
+                    // Sparkling effect
+                    val sparkleY = -12f + sin(tickTimer * 8f) * 2f
+                    drawCircle(Color.White, radius = 1.2f, center = Offset(3f, sparkleY))
+                }
+
+                CompanionType.GOOPY -> {
+                    // Translucent slime
+                    val squish = 1f + sin(tickTimer * 8f) * 0.1f
+                    withTransform({
+                        scale(squish, 2f - squish, pivot = Offset(0f, 6f))
+                    }) {
+                        // Slime body
+                        drawCircle(Color(0x9900E676), radius = 6f, center = Offset(0f, 1f))
+                        drawCircle(Color(0xCC69F0AE), radius = 4.5f, center = Offset(0f, 1f))
+                        
+                        // Bubble eyes
+                        drawCircle(Color.White, radius = 1.5f, center = Offset(-2f, -1f))
+                        drawCircle(Color.White, radius = 1.5f, center = Offset(2f, -1f))
+                        drawCircle(Color.Black, radius = 0.7f, center = Offset(-2f, -1f))
+                        drawCircle(Color.Black, radius = 0.7f, center = Offset(2f, -1f))
+                    }
+                }
+
+                CompanionType.SHADOW_OWL -> {
+                    // Spectral shadow owl
+                    drawCircle(Color(0xFF1A0A3A), radius = 6.5f, center = Offset(0f, 0f)) // torso
+                    drawCircle(Color(0xFF311B92), radius = 5.5f, center = Offset(0f, -6f)) // head
+                    
+                    // Large glowing ruby eyes
+                    drawCircle(Color(0xFFFF1744), radius = 2.2f, center = Offset(-2f, -6f))
+                    drawCircle(Color(0xFFFF1744), radius = 2.2f, center = Offset(2f, -6f))
+                    drawCircle(Color.White, radius = 0.7f, center = Offset(-2f, -6f))
+                    drawCircle(Color.White, radius = 0.7f, center = Offset(2f, -6f))
+                    
+                    // Flapping wings
+                    withTransform({
+                        translate(-5f, 0f)
+                        rotate(-wingFlap * 0.8f, pivot = Offset(0f, 0f))
+                    }) {
+                        val owlWingLeft = Path().apply {
+                            moveTo(0f, 0f); lineTo(-8f, -4f); lineTo(-5f, 5f); close()
+                        }
+                        drawPath(owlWingLeft, color = Color(0xFF1A0A3A))
+                    }
+                    withTransform({
+                        translate(5f, 0f)
+                        rotate(wingFlap * 0.8f, pivot = Offset(0f, 0f))
+                    }) {
+                        val owlWingRight = Path().apply {
+                            moveTo(0f, 0f); lineTo(8f, -4f); lineTo(5f, 5f); close()
+                        }
+                        drawPath(owlWingRight, color = Color(0xFF1A0A3A))
+                    }
+                }
             }
         }
     }
@@ -673,7 +810,10 @@ object GameSprites {
                 size = Size(monsterType.size * 1.6f, tagSize(monsterType))
             )
 
-            when (monsterType) {
+            if (monsterType.isStageBoss) {
+                drawStageBossModel(scope = this, monsterType = monsterType, baseColor = baseColor, walkCycles = walkCycles, isFrozen = isFrozen)
+            } else {
+                when (monsterType) {
                 MonsterType.BAT -> {
                     // Fluttering bat
                     val wingOffset = cos(walkCycles * 15f) * 10f
@@ -1656,8 +1796,272 @@ object GameSprites {
                     val eyeX = sin(walkCycles * 8f) * 6f
                     drawRect(Color(0xFFFFEA00), topLeft = Offset(eyeX - 3f, -10f), size = Size(6f, 5f))
                 }
+                else -> {}
+            }
             }
         }
+    }
+
+    private fun drawStageBossModel(
+        scope: DrawScope,
+        monsterType: MonsterType,
+        baseColor: Color,
+        walkCycles: Float,
+        isFrozen: Boolean
+    ) {
+        val size = monsterType.size
+        val tier = monsterType.bossTier
+        val element = monsterType.element
+        
+        val cycleVal = if (isFrozen) 0f else walkCycles
+        val pulse = 1f + sin(cycleVal * 4f) * 0.08f
+        val auraRadius = size * 1.3f * pulse
+        
+        val primaryCol = baseColor
+        val accentCol = when (element) {
+            com.example.model.DamageElement.FIRE -> Color(0xFFFF5722)
+            com.example.model.DamageElement.ICE -> Color(0xFF80DEEA)
+            com.example.model.DamageElement.POISON -> Color(0xFF00E676)
+            com.example.model.DamageElement.DARK -> Color(0xFFE040FB)
+            com.example.model.DamageElement.LIGHTNING -> Color(0xFFFFEA00)
+            com.example.model.DamageElement.EARTH -> Color(0xFF8D6E63)
+            com.example.model.DamageElement.WIND -> Color(0xFF26A69A)
+            else -> Color(0xFFFFD700)
+        }
+        
+        scope.drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accentCol.copy(alpha = 0.5f), Color.Transparent),
+                center = Offset(0f, 0f),
+                radius = auraRadius * 1.5f
+            ),
+            radius = auraRadius * 1.5f,
+            center = Offset(0f, 0f)
+        )
+        
+        val numOrbs = 3 + tier
+        val step = (2 * Math.PI / numOrbs)
+        for (i in 0 until numOrbs) {
+            val angle = i * step + (cycleVal * 2f)
+            val ox = cos(angle).toFloat() * auraRadius
+            val oy = sin(angle).toFloat() * auraRadius
+            scope.drawCircle(
+                color = accentCol,
+                radius = 3.5f + tier * 0.5f,
+                center = Offset(ox, oy)
+            )
+            scope.drawLine(
+                color = accentCol.copy(alpha = 0.25f),
+                start = Offset(0f, 0f),
+                end = Offset(ox, oy),
+                strokeWidth = 1.5f
+            )
+        }
+        
+        when (tier) {
+            1 -> {
+                scope.drawCircle(primaryCol, radius = size * 0.9f, center = Offset(0f, 0f))
+                scope.drawCircle(Color.Black.copy(alpha = 0.3f), radius = size * 0.7f, center = Offset(0f, 0f))
+                
+                val numSpikes = 6
+                val sStep = (2 * Math.PI / numSpikes)
+                for (i in 0 until numSpikes) {
+                    val angle = i * sStep + (cycleVal * 1.2f)
+                    val sx = cos(angle).toFloat() * (size * 1.1f)
+                    val sy = sin(angle).toFloat() * (size * 1.1f)
+                    scope.drawLine(primaryCol, Offset(0f, 0f), Offset(sx, sy), strokeWidth = 5f)
+                    scope.drawCircle(accentCol, radius = 4f, center = Offset(sx, sy))
+                }
+            }
+            2 -> {
+                scope.drawRoundRect(
+                    color = primaryCol,
+                    topLeft = Offset(-size * 0.9f, -size * 0.7f),
+                    size = Size(size * 1.8f, size * 1.4f),
+                    cornerRadius = CornerRadius(8f, 8f)
+                )
+                scope.drawRect(accentCol, topLeft = Offset(-size * 1.1f, -size * 0.8f), size = Size(size * 0.4f, size * 0.6f))
+                scope.drawRect(accentCol, topLeft = Offset(size * 0.7f, -size * 0.8f), size = Size(size * 0.4f, size * 0.6f))
+                
+                val snap = if (isFrozen) 0f else abs(sin(cycleVal * 5f)) * 12f
+                val leftHorn = Path().apply {
+                    moveTo(-size * 0.3f, -size * 0.6f)
+                    quadraticTo(-size * 1.1f - snap, -size * 1.4f, -size * 0.2f, -size * 1.6f)
+                    quadraticTo(-size * 0.7f - snap, -size * 1.1f, -size * 0.2f, -size * 0.6f)
+                    close()
+                }
+                val rightHorn = Path().apply {
+                    moveTo(size * 0.3f, -size * 0.6f)
+                    quadraticTo(size * 1.1f + snap, -size * 1.4f, size * 0.2f, -size * 1.6f)
+                    quadraticTo(size * 0.7f + snap, -size * 1.1f, size * 0.2f, -size * 0.6f)
+                    close()
+                }
+                scope.drawPath(leftHorn, color = accentCol)
+                scope.drawPath(leftHorn, color = Color.White, style = Stroke(1.5f))
+                scope.drawPath(rightHorn, color = accentCol)
+                scope.drawPath(rightHorn, color = Color.White, style = Stroke(1.5f))
+            }
+            3 -> {
+                val hover = if (isFrozen) 0f else sin(cycleVal * 6f) * 6f
+                scope.withTransform({
+                    translate(0f, hover)
+                }) {
+                    val robe = Path().apply {
+                        moveTo(-size * 0.7f, size * 0.9f)
+                        lineTo(size * 0.7f, size * 0.9f)
+                        lineTo(size * 0.3f, -size * 0.8f)
+                        lineTo(-size * 0.3f, -size * 0.8f)
+                        close()
+                    }
+                    scope.drawPath(robe, color = primaryCol)
+                    scope.drawPath(robe, color = accentCol, style = Stroke(2f))
+                    
+                    scope.drawCircle(Color.Black, radius = size * 0.35f, center = Offset(0f, -size * 0.6f))
+                    scope.drawCircle(accentCol, radius = size * 0.35f, center = Offset(0f, -size * 0.6f), style = Stroke(2.5f))
+                    
+                    val crown = Path().apply {
+                        moveTo(-size * 0.35f, -size * 0.8f)
+                        lineTo(-size * 0.45f, -size * 1.3f)
+                        lineTo(-size * 0.15f, -size * 1.0f)
+                        lineTo(0f, -size * 1.5f)
+                        lineTo(size * 0.15f, -size * 1.0f)
+                        lineTo(size * 0.45f, -size * 1.3f)
+                        lineTo(size * 0.35f, -size * 0.8f)
+                        close()
+                    }
+                    scope.drawPath(crown, color = Color(0xFFFFD700))
+                    
+                    scope.drawLine(
+                        color = Color(0xFF8D6E63),
+                        start = Offset(size * 0.6f, size * 0.8f),
+                        end = Offset(size * 0.6f, -size * 1.2f),
+                        strokeWidth = 4f
+                    )
+                    scope.drawCircle(accentCol, radius = 9f, center = Offset(size * 0.6f, -size * 1.2f))
+                    scope.drawCircle(Color.White, radius = 4f, center = Offset(size * 0.6f, -size * 1.2f))
+                }
+            }
+            4 -> {
+                scope.drawOval(primaryCol, topLeft = Offset(-size * 0.8f, -size * 0.6f), size = Size(size * 1.6f, size * 1.2f))
+                
+                val wingSwing = if (isFrozen) 0f else sin(cycleVal * 9f) * 20f
+                scope.withTransform({
+                    translate(-size * 0.4f, -size * 0.2f)
+                    rotate(-25f - wingSwing, pivot = Offset(0f, 0f))
+                }) {
+                    val leftWing = Path().apply {
+                        moveTo(0f, 0f)
+                        lineTo(-size * 1.4f, -size * 0.9f)
+                        lineTo(-size * 1.1f, size * 0.3f)
+                        close()
+                    }
+                    scope.drawPath(leftWing, color = accentCol)
+                    scope.drawPath(leftWing, color = Color.White, style = Stroke(2f))
+                }
+                scope.withTransform({
+                    translate(size * 0.4f, -size * 0.2f)
+                    rotate(25f + wingSwing, pivot = Offset(0f, 0f))
+                }) {
+                    val rightWing = Path().apply {
+                        moveTo(0f, 0f)
+                        lineTo(size * 1.4f, -size * 0.9f)
+                        lineTo(size * 1.1f, size * 0.3f)
+                        close()
+                    }
+                    scope.drawPath(rightWing, color = accentCol)
+                    scope.drawPath(rightWing, color = Color.White, style = Stroke(2f))
+                }
+                
+                scope.drawCircle(primaryCol, radius = size * 0.4f, center = Offset(0f, -size * 0.7f))
+                scope.drawLine(accentCol, Offset(-size * 0.2f, -size * 0.9f), Offset(-size * 0.5f, -size * 1.3f), strokeWidth = 4f)
+                scope.drawLine(accentCol, Offset(size * 0.2f, -size * 0.9f), Offset(size * 0.5f, -size * 1.3f), strokeWidth = 4f)
+            }
+            else -> {
+                scope.drawRoundRect(
+                    color = primaryCol,
+                    topLeft = Offset(-size * 0.85f, -size * 0.9f),
+                    size = Size(size * 1.7f, size * 1.6f),
+                    cornerRadius = CornerRadius(12f, 12f)
+                )
+                scope.drawRoundRect(
+                    color = Color(0xFFFFD700),
+                    topLeft = Offset(-size * 1.15f, -size * 1.0f),
+                    size = Size(size * 0.45f, size * 0.6f),
+                    cornerRadius = CornerRadius(4f, 4f)
+                )
+                scope.drawRoundRect(
+                    color = Color(0xFFFFD700),
+                    topLeft = Offset(size * 0.7f, -size * 1.0f),
+                    size = Size(size * 0.45f, size * 0.6f),
+                    cornerRadius = CornerRadius(4f, 4f)
+                )
+                
+                val corePulse = 0.8f + abs(sin(cycleVal * 4f)) * 0.2f
+                scope.drawCircle(
+                    color = accentCol,
+                    radius = size * 0.3f * corePulse,
+                    center = Offset(0f, -size * 0.1f)
+                )
+                scope.drawCircle(
+                    color = Color.White,
+                    radius = size * 0.15f * corePulse,
+                    center = Offset(0f, -size * 0.1f)
+                )
+                
+                scope.drawCircle(primaryCol, radius = size * 0.35f, center = Offset(0f, -size * 1.1f))
+                val crown = Path().apply {
+                    moveTo(-size * 0.35f, -size * 1.3f)
+                    lineTo(-size * 0.45f, -size * 1.7f)
+                    lineTo(-size * 0.15f, -size * 1.5f)
+                    lineTo(0f, -size * 1.9f)
+                    lineTo(size * 0.15f, -size * 1.5f)
+                    lineTo(size * 0.45f, -size * 1.7f)
+                    lineTo(size * 0.35f, -size * 1.3f)
+                    close()
+                }
+                scope.drawPath(crown, color = Color(0xFFFFD700))
+                scope.drawPath(crown, color = Color(0xFFFF9800), style = Stroke(1.5f))
+                
+                val weaponSwing = if (isFrozen) 0f else sin(cycleVal * 7.5f) * 35f
+                scope.withTransform({
+                    translate(size * 0.7f, -size * 0.3f)
+                    rotate(weaponSwing, pivot = Offset(0f, size * 0.3f))
+                }) {
+                    scope.drawRect(Color(0xFF5D4037), topLeft = Offset(-3f, size * 0.3f), size = Size(6f, size * 0.5f))
+                    scope.drawRect(Color(0xFFFFD700), topLeft = Offset(-12f, size * 0.2f), size = Size(24f, 5f))
+                    val blade = Path().apply {
+                        moveTo(-6f, size * 0.2f)
+                        lineTo(-4f, -size * 1.2f)
+                        lineTo(0f, -size * 1.4f)
+                        lineTo(4f, -size * 1.2f)
+                        lineTo(6f, size * 0.2f)
+                        close()
+                    }
+                    scope.drawPath(blade, color = Color(0xFFCFD8DC))
+                    scope.drawPath(blade, color = accentCol, style = Stroke(2.5f))
+                }
+            }
+        }
+        
+        val visorColor = Color.Black
+        scope.drawRect(
+            color = visorColor,
+            topLeft = Offset(-size * 0.4f, -size * 0.7f - (if (tier >= 3) size * 0.4f else 0f)),
+            size = Size(size * 0.8f, 12f)
+        )
+        
+        val redEyeBreathe = 0.4f + abs(sin(cycleVal * 4f)) * 0.6f
+        val eyeColor = Color.Red.copy(alpha = redEyeBreathe)
+        scope.drawCircle(
+            color = eyeColor,
+            radius = 3.5f,
+            center = Offset(-size * 0.2f, -size * 0.62f - (if (tier >= 3) size * 0.4f else 0f))
+        )
+        scope.drawCircle(
+            color = eyeColor,
+            radius = 3.5f,
+            center = Offset(size * 0.2f, -size * 0.62f - (if (tier >= 3) size * 0.4f else 0f))
+        )
     }
 
     private fun tagSize(monsterType: MonsterType): Float {
@@ -1708,6 +2112,7 @@ object GameSprites {
             MonsterType.DESERT_EMPEROR -> 14f
             MonsterType.TOXIC_HYDRA -> 16f
             MonsterType.NEON_MECH -> 17f
+            else -> monsterType.size * 0.35f
         }
     }
 
@@ -1725,6 +2130,23 @@ object GameSprites {
             translate(proj.x, proj.y)
         }) {
             when {
+                proj.sourceAbilityId == "basic_auto_attack" -> {
+                    val angleRad = kotlin.math.atan2(proj.vy, proj.vx)
+                    val angleDeg = Math.toDegrees(angleRad.toDouble()).toFloat()
+                    val elemColor = Color(proj.damageElement.colorHex)
+                    withTransform({
+                        rotate(angleDeg)
+                    }) {
+                        drawLine(
+                            color = elemColor.copy(alpha = 0.5f),
+                            start = Offset(-radius * 2f, 0f),
+                            end = Offset(0f, 0f),
+                            strokeWidth = 3f
+                        )
+                        drawCircle(elemColor, radius = radius)
+                        drawCircle(Color.White, radius = radius * 0.5f)
+                    }
+                }
                 isCross -> {
                     // Holy Cross throwing: spinning fast
                     val rot = tickTimer * 450f % 360f
@@ -1959,120 +2381,456 @@ object GameSprites {
 
         when (theme) {
             MapTheme.FOREST -> {
-                if (tileHash % 4 == 0) {
-                    scope.drawCircle(Color(0xFF2E7D32).copy(alpha = 0.2f), radius = 6f, center = Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.4f))
-                    scope.drawCircle(Color(0xFF2E7D32).copy(alpha = 0.2f), radius = 5f, center = Offset(tileX + tileWidth * 0.38f, tileY + tileWidth * 0.35f))
-                }
-                if (tileHash % 5 == 0) {
-                    scope.drawLine(Color(0xFF81C784).copy(alpha = 0.25f), Offset(tileX + tileWidth * 0.6f, tileY + tileWidth * 0.7f), Offset(tileX + tileWidth * 0.65f, tileY + tileWidth * 0.55f), strokeWidth = 2f)
-                    scope.drawLine(Color(0xFF81C784).copy(alpha = 0.25f), Offset(tileX + tileWidth * 0.68f, tileY + tileWidth * 0.7f), Offset(tileX + tileWidth * 0.72f, tileY + tileWidth * 0.58f), strokeWidth = 2f)
+                when (tileHash % 6) {
+                    0 -> {
+                        scope.drawCircle(Color(0xFF2E7D32).copy(alpha = 0.2f), radius = 6f, center = Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.4f))
+                        scope.drawCircle(Color(0xFF2E7D32).copy(alpha = 0.2f), radius = 5f, center = Offset(tileX + tileWidth * 0.38f, tileY + tileWidth * 0.35f))
+                    }
+                    1 -> {
+                        scope.drawCircle(Color(0x33FFD700), radius = 2.5f, center = Offset(tileX + tileWidth * 0.2f, tileY + tileWidth * 0.3f))
+                        scope.drawCircle(Color(0x33FFFFFF), radius = 2f, center = Offset(tileX + tileWidth * 0.8f, tileY + tileWidth * 0.7f))
+                    }
+                    2 -> {
+                        scope.drawCircle(Color(0x228D6E63), radius = 3.5f, center = Offset(tileX + tileWidth * 0.6f, tileY + tileWidth * 0.2f))
+                        scope.drawCircle(Color(0x228D6E63), radius = 2.5f, center = Offset(tileX + tileWidth * 0.65f, tileY + tileWidth * 0.28f))
+                    }
+                    3 -> {
+                        scope.drawRect(Color(0x1B81C784), topLeft = Offset(tileX + 3f, tileY + 3f), size = Size(tileWidth - 6f, tileWidth - 6f), style = Stroke(1.5f))
+                    }
+                    4 -> {
+                        val leaf = Path().apply {
+                            moveTo(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.7f)
+                            lineTo(tileX + tileWidth * 0.48f, tileY + tileWidth * 0.62f)
+                            lineTo(tileX + tileWidth * 0.52f, tileY + tileWidth * 0.72f)
+                            close()
+                        }
+                        scope.drawPath(leaf, color = Color(0x33E64A19))
+                    }
+                    else -> {
+                        val root = Path().apply {
+                            moveTo(tileX, tileY + tileWidth * 0.8f)
+                            quadraticTo(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.6f, tileX + tileWidth * 0.6f, tileY + tileWidth)
+                        }
+                        scope.drawPath(root, color = Color(0x223E2723), style = Stroke(2f))
+                    }
                 }
             }
             MapTheme.VOLCANIC -> {
-                if (tileHash % 3 == 0) {
-                    val lavaAlpha = 0.3f + abs(cos(tickTimer * 2f)) * 0.4f
-                    val lavaColor = Color(0xFFFF3D00).copy(alpha = lavaAlpha)
-                    scope.drawLine(lavaColor, Offset(tileX, tileY + tileWidth * 0.2f), Offset(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.5f), strokeWidth = 3f)
-                    scope.drawLine(lavaColor, Offset(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.5f), Offset(tileX + tileWidth * 0.8f, tileY + tileWidth * 0.3f), strokeWidth = 2f)
-                    scope.drawLine(lavaColor, Offset(tileX + tileWidth * 0.8f, tileY + tileWidth * 0.3f), Offset(tileX + tileWidth, tileY + tileWidth * 0.9f), strokeWidth = 2f)
+                when (tileHash % 6) {
+                    0 -> {
+                        val lavaAlpha = 0.3f + abs(cos(tickTimer * 2f)) * 0.3f
+                        val lavaColor = Color(0xFFFF3D00).copy(alpha = lavaAlpha)
+                        scope.drawLine(lavaColor, Offset(tileX, tileY + tileWidth * 0.2f), Offset(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.5f), strokeWidth = 3f)
+                        scope.drawLine(lavaColor, Offset(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.5f), Offset(tileX + tileWidth * 0.8f, tileY + tileWidth * 0.3f), strokeWidth = 2f)
+                    }
+                    1 -> {
+                        val glow = 0.2f + abs(sin(tickTimer * 3f)) * 0.4f
+                        scope.drawCircle(Color(0xFFFF9100).copy(alpha = glow), radius = 5f, center = Offset(tileX + tileWidth * 0.7f, tileY + tileWidth * 0.6f))
+                        scope.drawCircle(Color(0xFFFF3D00).copy(alpha = glow * 0.6f), radius = 8f, center = Offset(tileX + tileWidth * 0.7f, tileY + tileWidth * 0.6f))
+                    }
+                    2 -> {
+                        scope.drawRect(Color(0x33000000), topLeft = Offset(tileX + 4f, tileY + 4f), size = Size(tileWidth - 8f, tileWidth - 8f), style = Stroke(2f))
+                    }
+                    3 -> {
+                        scope.drawCircle(Color(0x44212121), radius = 4f, center = Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.3f))
+                        scope.drawCircle(Color(0x44111111), radius = 3f, center = Offset(tileX + tileWidth * 0.35f, tileY + tileWidth * 0.25f))
+                    }
+                    4 -> {
+                        scope.drawCircle(Color(0xFFFFEA00).copy(alpha = 0.25f), radius = 2f, center = Offset(tileX + tileWidth * 0.8f, tileY + tileWidth * 0.2f))
+                        scope.drawCircle(Color(0xFFFF5722).copy(alpha = 0.25f), radius = 2.5f, center = Offset(tileX + tileWidth * 0.2f, tileY + tileWidth * 0.8f))
+                    }
+                    else -> {
+                        val flow = Path().apply {
+                            moveTo(tileX, tileY + tileWidth * 0.4f)
+                            quadraticTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.45f, tileX + tileWidth, tileY + tileWidth * 0.35f)
+                        }
+                        scope.drawPath(flow, color = Color(0x33FF3D00), style = Stroke(2.5f))
+                    }
                 }
             }
             MapTheme.ICE_TUNDRA -> {
-                if (tileHash % 2 == 0) {
-                    val iceColor = Color(0xFFE0F7FA).copy(alpha = 0.2f)
-                    scope.drawLine(iceColor, Offset(tileX + tileWidth * 0.1f, tileY + tileWidth * 0.8f), Offset(tileX + tileWidth * 0.9f, tileY + tileWidth * 0.2f), strokeWidth = 1.5f)
-                    scope.drawLine(iceColor, Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.3f), Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.9f), strokeWidth = 1f)
+                when (tileHash % 6) {
+                    0 -> {
+                        val iceColor = Color(0xFFE0F7FA).copy(alpha = 0.2f)
+                        scope.drawLine(iceColor, Offset(tileX + tileWidth * 0.1f, tileY + tileWidth * 0.8f), Offset(tileX + tileWidth * 0.9f, tileY + tileWidth * 0.2f), strokeWidth = 1.5f)
+                    }
+                    1 -> {
+                        scope.drawLine(Color(0x4480DEEA), Offset(tileX + tileWidth * 0.5f, tileY), Offset(tileX + tileWidth * 0.5f, tileY + tileWidth), strokeWidth = 1f)
+                        scope.drawLine(Color(0x4480DEEA), Offset(tileX, tileY + tileWidth * 0.5f), Offset(tileX + tileWidth, tileY + tileWidth * 0.5f), strokeWidth = 1f)
+                    }
+                    2 -> {
+                        scope.drawCircle(Color.White.copy(alpha = 0.3f), radius = 2f, center = Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.3f))
+                        scope.drawCircle(Color.White.copy(alpha = 0.3f), radius = 1.5f, center = Offset(tileX + tileWidth * 0.7f, tileY + tileWidth * 0.6f))
+                    }
+                    3 -> {
+                        val rune = Path().apply {
+                            moveTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.4f)
+                            lineTo(tileX + tileWidth * 0.6f, tileY + tileWidth * 0.5f)
+                            lineTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.6f)
+                            lineTo(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.5f)
+                            close()
+                        }
+                        scope.drawPath(rune, color = Color(0x3380DEEA))
+                    }
+                    4 -> {
+                        scope.drawCircle(Color(0x2290A4AE), radius = 3f, center = Offset(tileX + tileWidth * 0.2f, tileY + tileWidth * 0.7f))
+                    }
+                    else -> {
+                        scope.drawCircle(Color.White.copy(alpha = 0.15f), radius = 10f, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.5f))
+                    }
                 }
             }
             MapTheme.ACID_SWAMP -> {
-                if (tileHash % 4 == 0) {
-                    val bubbleRadius = 4f + abs(sin(tickTimer * 3f + tileHash.toFloat())) * 5f
-                    scope.drawCircle(Color(0xFF00E676).copy(alpha = 0.3f), radius = bubbleRadius, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.5f))
-                    scope.drawCircle(Color.White.copy(alpha = 0.4f), radius = bubbleRadius * 0.3f, center = Offset(tileX + tileWidth * 0.48f, tileY + tileWidth * 0.48f))
+                when (tileHash % 6) {
+                    0 -> {
+                        val bubbleRadius = 4f + abs(sin(tickTimer * 3f + tileHash.toFloat())) * 5f
+                        scope.drawCircle(Color(0xFF00E676).copy(alpha = 0.3f), radius = bubbleRadius, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.5f))
+                    }
+                    1 -> {
+                        scope.drawCircle(Color(0x33CDDC39), radius = 3f, center = Offset(tileX + tileWidth * 0.2f, tileY + tileWidth * 0.2f))
+                        scope.drawCircle(Color(0x33CDDC39), radius = 4f, center = Offset(tileX + tileWidth * 0.8f, tileY + tileWidth * 0.8f))
+                    }
+                    2 -> {
+                        val vine = Path().apply {
+                            moveTo(tileX, tileY)
+                            quadraticTo(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.8f, tileX + tileWidth, tileY + tileWidth * 0.9f)
+                        }
+                        scope.drawPath(vine, color = Color(0x331B5E20), style = Stroke(2f))
+                    }
+                    3 -> {
+                        scope.drawRect(Color(0x2233691E), topLeft = Offset(tileX + 5f, tileY + 5f), size = Size(tileWidth - 10f, tileWidth - 10f), style = Stroke(1.5f))
+                    }
+                    4 -> {
+                        val drip = Path().apply {
+                            moveTo(tileX + tileWidth * 0.6f, tileY + tileWidth * 0.3f)
+                            lineTo(tileX + tileWidth * 0.63f, tileY + tileWidth * 0.42f)
+                            lineTo(tileX + tileWidth * 0.57f, tileY + tileWidth * 0.42f)
+                            close()
+                        }
+                        scope.drawPath(drip, color = Color(0x4400E676))
+                    }
+                    else -> {
+                        scope.drawCircle(Color(0x2200FF00), radius = 8f, center = Offset(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.6f))
+                    }
                 }
             }
             MapTheme.DARK_OBBLI -> {
-                scope.drawRect(color = Color(0xFFC5A059).copy(alpha = 0.15f), topLeft = offset, size = size, style = Stroke(2f))
-                if (tileHash % 6 == 0) {
-                    val runePath = Path().apply {
-                        moveTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.35f)
-                        lineTo(tileX + tileWidth * 0.65f, tileY + tileWidth * 0.5f)
-                        lineTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.65f)
-                        lineTo(tileX + tileWidth * 0.35f, tileY + tileWidth * 0.5f)
-                        close()
+                when (tileHash % 6) {
+                    0 -> {
+                        scope.drawRect(color = Color(0xFFC5A059).copy(alpha = 0.15f), topLeft = offset, size = size, style = Stroke(2f))
                     }
-                    scope.drawPath(runePath, color = Color(0xFFFFD700).copy(alpha = 0.25f))
+                    1 -> {
+                        scope.drawLine(Color(0x22FFD700), Offset(tileX + tileWidth * 0.3f, tileY), Offset(tileX + tileWidth * 0.3f, tileY + tileWidth), strokeWidth = 1f)
+                    }
+                    2 -> {
+                        scope.drawCircle(Color(0x33D81B60), radius = 3f, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.5f))
+                    }
+                    3 -> {
+                        scope.drawLine(Color(0x22FFD700), Offset(tileX, tileY), Offset(tileX + tileWidth, tileY + tileWidth), strokeWidth = 1f)
+                        scope.drawLine(Color(0x22FFD700), Offset(tileX + tileWidth, tileY), Offset(tileX, tileY + tileWidth), strokeWidth = 1f)
+                    }
+                    4 -> {
+                        scope.drawCircle(Color(0x228D6E63), radius = 2f, center = Offset(tileX + tileWidth * 0.2f, tileY + tileWidth * 0.8f))
+                        scope.drawCircle(Color(0x228D6E63), radius = 2.5f, center = Offset(tileX + tileWidth * 0.7f, tileY + tileWidth * 0.3f))
+                    }
+                    else -> {
+                        val runePath = Path().apply {
+                            moveTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.35f)
+                            lineTo(tileX + tileWidth * 0.65f, tileY + tileWidth * 0.5f)
+                            lineTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.65f)
+                            lineTo(tileX + tileWidth * 0.35f, tileY + tileWidth * 0.5f)
+                            close()
+                        }
+                        scope.drawPath(runePath, color = Color(0xFFFFD700).copy(alpha = 0.25f))
+                    }
                 }
             }
             MapTheme.CASTLE_RUINS -> {
-                scope.drawRect(color = Color(0xFF555555).copy(alpha = 0.3f), topLeft = offset, size = size, style = Stroke(1.5f))
-                if (tileHash % 4 == 0) {
-                    scope.drawLine(Color(0xFF1B5E20).copy(alpha = 0.3f), Offset(tileX, tileY + tileWidth * 0.5f), Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.5f), strokeWidth = 3f)
+                when (tileHash % 6) {
+                    0 -> {
+                        scope.drawRect(color = Color(0xFF555555).copy(alpha = 0.3f), topLeft = offset, size = size, style = Stroke(1.5f))
+                    }
+                    1 -> {
+                        scope.drawCircle(Color(0x331B5E20), radius = 8f, center = Offset(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.4f))
+                    }
+                    2 -> {
+                        scope.drawLine(Color(0x33212121), Offset(tileX, tileY + tileWidth * 0.3f), Offset(tileX + tileWidth, tileY + tileWidth * 0.7f), strokeWidth = 2f)
+                    }
+                    3 -> {
+                        scope.drawRect(Color(0x229E9E9E), topLeft = Offset(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.4f), size = Size(tileWidth * 0.2f, tileWidth * 0.2f))
+                    }
+                    4 -> {
+                        scope.drawCircle(Color(0x33880E4F), radius = 6f, center = Offset(tileX + tileWidth * 0.7f, tileY + tileWidth * 0.3f))
+                    }
+                    else -> {
+                        scope.drawCircle(Color(0x22424242), radius = 3f, center = Offset(tileX + tileWidth * 0.2f, tileY + tileWidth * 0.8f))
+                    }
                 }
             }
             MapTheme.DEEP_JUNGLE -> {
-                if (tileHash % 3 == 0) {
-                    val rootPath = Path().apply {
-                        moveTo(tileX, tileY + tileWidth * 0.1f)
-                        quadraticTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.6f, tileX + tileWidth, tileY + tileWidth * 0.8f)
+                when (tileHash % 6) {
+                    0 -> {
+                        scope.drawCircle(Color(0x33FF4081), radius = 2.5f, center = Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.6f))
                     }
-                    scope.drawPath(rootPath, color = Color(0xFF3E2723).copy(alpha = 0.25f), style = Stroke(3f))
+                    1 -> {
+                        val leaf = Path().apply {
+                            moveTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.3f)
+                            quadraticTo(tileX + tileWidth * 0.7f, tileY + tileWidth * 0.5f, tileX + tileWidth * 0.5f, tileY + tileWidth * 0.7f)
+                            quadraticTo(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.5f, tileX + tileWidth * 0.5f, tileY + tileWidth * 0.3f)
+                        }
+                        scope.drawPath(leaf, color = Color(0x221B5E20))
+                    }
+                    2 -> {
+                        val rootPath = Path().apply {
+                            moveTo(tileX, tileY + tileWidth * 0.1f)
+                            quadraticTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.6f, tileX + tileWidth, tileY + tileWidth * 0.8f)
+                        }
+                        scope.drawPath(rootPath, color = Color(0xFF3E2723).copy(alpha = 0.25f), style = Stroke(3f))
+                    }
+                    3 -> {
+                        scope.drawLine(Color(0x334CAF50), Offset(tileX + tileWidth * 0.2f, tileY), Offset(tileX + tileWidth * 0.2f, tileY + tileWidth), strokeWidth = 1f)
+                    }
+                    4 -> {
+                        val pulse = 0.15f + abs(sin(tickTimer * 2f)) * 0.2f
+                        scope.drawCircle(Color(0xFFFFEB3B).copy(alpha = pulse), radius = 3f, center = Offset(tileX + tileWidth * 0.8f, tileY + tileWidth * 0.2f))
+                    }
+                    else -> {
+                        scope.drawRect(Color(0x221B5E20), topLeft = Offset(tileX + 6f, tileY + 6f), size = Size(tileWidth - 12f, tileWidth - 12f), style = Stroke(1f))
+                    }
                 }
             }
             MapTheme.ANCIENT_RUINS -> {
-                if (tileHash % 2 == 0) {
-                    val rippleColor = Color(0xFFFFCC80).copy(alpha = 0.25f)
-                    scope.drawLine(rippleColor, Offset(tileX, tileY + tileWidth * 0.3f), Offset(tileX + tileWidth, tileY + tileWidth * 0.4f), strokeWidth = 2f)
-                    scope.drawLine(rippleColor, Offset(tileX, tileY + tileWidth * 0.7f), Offset(tileX + tileWidth, tileY + tileWidth * 0.8f), strokeWidth = 2f)
+                when (tileHash % 6) {
+                    0 -> {
+                        val rippleColor = Color(0xFFFFCC80).copy(alpha = 0.25f)
+                        scope.drawLine(rippleColor, Offset(tileX, tileY + tileWidth * 0.3f), Offset(tileX + tileWidth, tileY + tileWidth * 0.4f), strokeWidth = 2f)
+                    }
+                    1 -> {
+                        scope.drawLine(Color(0x335D4037), Offset(tileX + tileWidth * 0.1f, tileY + tileWidth * 0.1f), Offset(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.8f), strokeWidth = 1f)
+                    }
+                    2 -> {
+                        scope.drawRect(Color(0x1B8D6E63), topLeft = Offset(tileX + 5f, tileY + 5f), size = Size(tileWidth - 10f, tileWidth - 10f))
+                    }
+                    3 -> {
+                        scope.drawCircle(Color(0x224E342E), radius = 4f, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.5f))
+                    }
+                    4 -> {
+                        val swirl = Path().apply {
+                            moveTo(tileX + tileWidth * 0.2f, tileY + tileWidth * 0.8f)
+                            quadraticTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.6f, tileX + tileWidth * 0.8f, tileY + tileWidth * 0.8f)
+                        }
+                        scope.drawPath(swirl, color = Color(0x228D6E63), style = Stroke(1.5f))
+                    }
+                    else -> {
+                        scope.drawCircle(Color(0x22FFFFFF), radius = 1.5f, center = Offset(tileX + tileWidth * 0.7f, tileY + tileWidth * 0.2f))
+                    }
                 }
             }
             MapTheme.CRYSTAL_PALACE -> {
-                scope.drawLine(Color(0xFF00E5FF).copy(alpha = 0.2f), Offset(tileX, tileY), Offset(tileX + tileWidth, tileY + tileWidth), strokeWidth = 1.5f)
-                if (tileHash % 5 == 0) {
-                    scope.drawCircle(Color(0xFFE040FB).copy(alpha = 0.3f), radius = 4f, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.5f))
+                when (tileHash % 6) {
+                    0 -> {
+                        scope.drawLine(Color(0xFF00E5FF).copy(alpha = 0.2f), Offset(tileX, tileY), Offset(tileX + tileWidth, tileY + tileWidth), strokeWidth = 1.5f)
+                    }
+                    1 -> {
+                        scope.drawRect(Color(0x2200E5FF), topLeft = Offset(tileX + 2f, tileY + 2f), size = Size(tileWidth - 4f, tileWidth - 4f), style = Stroke(1f))
+                    }
+                    2 -> {
+                        scope.drawCircle(Color(0xFFE040FB).copy(alpha = 0.3f), radius = 4f, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.5f))
+                    }
+                    3 -> {
+                        val flash = abs(sin(tickTimer * 4f)) * 0.2f
+                        scope.drawCircle(Color.White.copy(alpha = 0.2f + flash), radius = 2f, center = Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.7f))
+                    }
+                    4 -> {
+                        scope.drawLine(Color(0x22FF4081), Offset(tileX + tileWidth * 0.1f, tileY + tileWidth * 0.9f), Offset(tileX + tileWidth * 0.9f, tileY + tileWidth * 0.1f), strokeWidth = 1f)
+                    }
+                    else -> {
+                        val gem = Path().apply {
+                            moveTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.3f)
+                            lineTo(tileX + tileWidth * 0.7f, tileY + tileWidth * 0.5f)
+                            lineTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.7f)
+                            lineTo(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.5f)
+                            close()
+                        }
+                        scope.drawPath(gem, color = Color(0x3300E5FF))
+                    }
                 }
             }
             MapTheme.ABYSS_VOID -> {
-                if (tileHash % 3 == 0) {
-                    scope.drawCircle(Color.White.copy(alpha = 0.4f), radius = 1.5f, center = Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.7f))
-                    scope.drawCircle(Color(0xFF80DEEA).copy(alpha = 0.3f), radius = 2f, center = Offset(tileX + tileWidth * 0.8f, tileY + tileWidth * 0.2f))
+                when (tileHash % 6) {
+                    0 -> {
+                        scope.drawCircle(Color.White.copy(alpha = 0.4f), radius = 1.5f, center = Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.7f))
+                    }
+                    1 -> {
+                        scope.drawCircle(Color(0xFF80DEEA).copy(alpha = 0.3f), radius = 2f, center = Offset(tileX + tileWidth * 0.8f, tileY + tileWidth * 0.2f))
+                    }
+                    2 -> {
+                        val arcPath = Path().apply {
+                            addArc(Rect(tileX + tileWidth * 0.1f, tileY + tileWidth * 0.1f, tileX + tileWidth * 0.9f, tileY + tileWidth * 0.9f), 0f, 90f)
+                        }
+                        scope.drawPath(arcPath, color = Color(0x2280DEEA), style = Stroke(1.5f))
+                    }
+                    3 -> {
+                        scope.drawCircle(Color(0x33E040FB), radius = 7f, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.5f))
+                    }
+                    4 -> {
+                        scope.drawCircle(Color(0xFFE040FB).copy(alpha = 0.25f), radius = 1.5f, center = Offset(tileX + tileWidth * 0.2f, tileY + tileWidth * 0.4f))
+                    }
+                    else -> {
+                        scope.drawLine(Color(0x1F80DEEA), Offset(tileX, tileY + tileWidth * 0.5f), Offset(tileX + tileWidth, tileY + tileWidth * 0.5f), strokeWidth = 1f)
+                    }
                 }
             }
             MapTheme.SUNKEN_LAGOON -> {
-                val rippleShift = sin(tickTimer * 1.5f + tileHash.toFloat()) * 8f
-                val rippleColor = Color(0xFF80DEEA).copy(alpha = 0.18f)
-                scope.drawLine(rippleColor, Offset(tileX + rippleShift, tileY), Offset(tileX + tileWidth * 0.5f + rippleShift, tileY + tileWidth), strokeWidth = 2f)
+                when (tileHash % 6) {
+                    0 -> {
+                        val rippleShift = sin(tickTimer * 1.5f + tileHash.toFloat()) * 8f
+                        val rippleColor = Color(0xFF80DEEA).copy(alpha = 0.18f)
+                        scope.drawLine(rippleColor, Offset(tileX + rippleShift, tileY), Offset(tileX + tileWidth * 0.5f + rippleShift, tileY + tileWidth), strokeWidth = 2f)
+                    }
+                    1 -> {
+                        scope.drawCircle(Color(0x33FF4081), radius = 3f, center = Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.3f))
+                    }
+                    2 -> {
+                        val shell = Path().apply {
+                            addArc(Rect(tileX + tileWidth * 0.6f, tileY + tileWidth * 0.6f, tileX + tileWidth * 0.8f, tileY + tileWidth * 0.8f), 0f, 180f)
+                        }
+                        scope.drawPath(shell, color = Color(0x33FFFFFF), style = Stroke(1f))
+                    }
+                    3 -> {
+                        scope.drawCircle(Color(0x2280DEEA), radius = 2f, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.2f))
+                        scope.drawCircle(Color(0x2280DEEA), radius = 1.5f, center = Offset(tileX + tileWidth * 0.52f, tileY + tileWidth * 0.28f))
+                    }
+                    4 -> {
+                        val weed = Path().apply {
+                            moveTo(tileX + tileWidth * 0.2f, tileY + tileWidth)
+                            quadraticTo(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.6f, tileX + tileWidth * 0.15f, tileY + tileWidth * 0.2f)
+                        }
+                        scope.drawPath(weed, color = Color(0x224CAF50), style = Stroke(2f))
+                    }
+                    else -> {
+                        scope.drawRect(Color(0x1E00E5FF), topLeft = Offset(tileX + 8f, tileY + 8f), size = Size(tileWidth - 16f, tileWidth - 16f), style = Stroke(1f))
+                    }
+                }
             }
             MapTheme.CLOUD_SPIRE -> {
-                if (tileHash % 4 == 0) {
-                    scope.drawCircle(Color.White.copy(alpha = 0.25f), radius = 12f, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.4f))
-                    scope.drawCircle(Color.White.copy(alpha = 0.25f), radius = 9f, center = Offset(tileX + tileWidth * 0.6f, tileY + tileWidth * 0.45f))
+                when (tileHash % 6) {
+                    0 -> {
+                        scope.drawCircle(Color.White.copy(alpha = 0.25f), radius = 12f, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.4f))
+                    }
+                    1 -> {
+                        scope.drawLine(Color(0x22FFD700), Offset(tileX, tileY + tileWidth * 0.2f), Offset(tileX + tileWidth, tileY + tileWidth * 0.2f), strokeWidth = 1.5f)
+                    }
+                    2 -> {
+                        val feather = Path().apply {
+                            moveTo(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.7f)
+                            quadraticTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.6f, tileX + tileWidth * 0.7f, tileY + tileWidth * 0.8f)
+                        }
+                        scope.drawPath(feather, color = Color(0x33FFFFFF), style = Stroke(1f))
+                    }
+                    3 -> {
+                        scope.drawLine(Color(0x22FFFFFF), Offset(tileX + tileWidth * 0.1f, tileY + tileWidth * 0.5f), Offset(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.5f), strokeWidth = 1f)
+                    }
+                    4 -> {
+                        scope.drawRect(Color(0x22FFD700), topLeft = Offset(tileX + tileWidth * 0.45f, tileY + tileWidth * 0.45f), size = Size(6f, 6f))
+                    }
+                    else -> {
+                        scope.drawRect(Color(0x22FFD700), topLeft = Offset(tileX + 2f, tileY + 2f), size = Size(tileWidth - 4f, tileWidth - 4f), style = Stroke(1f))
+                    }
                 }
             }
             MapTheme.SHADOW_FEN -> {
-                if (tileHash % 4 == 0) {
-                    val sporeAlpha = 0.2f + abs(sin(tickTimer * 4f + tileHash.toFloat())) * 0.3f
-                    scope.drawCircle(Color(0xFFE040FB).copy(alpha = sporeAlpha), radius = 3.5f, center = Offset(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.6f))
+                when (tileHash % 6) {
+                    0 -> {
+                        val sporeAlpha = 0.2f + abs(sin(tickTimer * 4f + tileHash.toFloat())) * 0.3f
+                        scope.drawCircle(Color(0xFFE040FB).copy(alpha = sporeAlpha), radius = 3.5f, center = Offset(tileX + tileWidth * 0.4f, tileY + tileWidth * 0.6f))
+                    }
+                    1 -> {
+                        scope.drawLine(Color(0x223E2723), Offset(tileX, tileY + tileWidth * 0.5f), Offset(tileX + tileWidth, tileY + tileWidth * 0.5f), strokeWidth = 2.5f)
+                    }
+                    2 -> {
+                        val glow = 0.15f + abs(sin(tickTimer * 3f)) * 0.25f
+                        scope.drawCircle(Color(0xFF00E5FF).copy(alpha = glow), radius = 2.5f, center = Offset(tileX + tileWidth * 0.7f, tileY + tileWidth * 0.3f))
+                    }
+                    3 -> {
+                        scope.drawCircle(Color(0x22E040FB), radius = 4f, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.5f))
+                    }
+                    4 -> {
+                        val thorn = Path().apply {
+                            moveTo(tileX, tileY)
+                            lineTo(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.3f)
+                        }
+                        scope.drawPath(thorn, color = Color(0x33000000), style = Stroke(2f))
+                    }
+                    else -> {
+                        scope.drawCircle(Color(0x22000000), radius = 6f, center = Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.7f))
+                    }
                 }
             }
             MapTheme.MEK_LAB -> {
-                scope.drawRect(color = Color(0xFF37474F).copy(alpha = 0.3f), topLeft = offset, size = size, style = Stroke(1.5f))
-                if (tileHash % 3 == 0) {
-                    scope.drawLine(Color(0xFF00E5FF).copy(alpha = 0.25f), Offset(tileX + tileWidth * 0.5f, tileY), Offset(tileX + tileWidth * 0.5f, tileY + tileWidth), strokeWidth = 2f)
-                    scope.drawLine(Color(0xFF00E5FF).copy(alpha = 0.25f), Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.5f), Offset(tileX + tileWidth, tileY + tileWidth * 0.5f), strokeWidth = 2f)
+                when (tileHash % 6) {
+                    0 -> {
+                        scope.drawRect(color = Color(0xFF37474F).copy(alpha = 0.3f), topLeft = offset, size = size, style = Stroke(1.5f))
+                    }
+                    1 -> {
+                        scope.drawLine(Color(0xFF00E5FF).copy(alpha = 0.25f), Offset(tileX + tileWidth * 0.5f, tileY), Offset(tileX + tileWidth * 0.5f, tileY + tileWidth), strokeWidth = 2f)
+                    }
+                    2 -> {
+                        scope.drawCircle(Color(0x2290A4AE), radius = 2f, center = Offset(tileX + 4f, tileY + 4f))
+                        scope.drawCircle(Color(0x2290A4AE), radius = 2f, center = Offset(tileX + tileWidth - 4f, tileY + 4f))
+                        scope.drawCircle(Color(0x2290A4AE), radius = 2f, center = Offset(tileX + 4f, tileY + tileWidth - 4f))
+                        scope.drawCircle(Color(0x2290A4AE), radius = 2f, center = Offset(tileX + tileWidth - 4f, tileY + tileWidth - 4f))
+                    }
+                    3 -> {
+                        // hazard stripes
+                        scope.drawLine(Color(0x22FFEB3B), Offset(tileX, tileY), Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.3f), strokeWidth = 3f)
+                        scope.drawLine(Color(0x22000000), Offset(tileX, tileY), Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.3f), strokeWidth = 1.5f)
+                    }
+                    4 -> {
+                        val spark = Path().apply {
+                            moveTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.3f)
+                            lineTo(tileX + tileWidth * 0.45f, tileY + tileWidth * 0.5f)
+                            lineTo(tileX + tileWidth * 0.55f, tileY + tileWidth * 0.5f)
+                            lineTo(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.7f)
+                        }
+                        scope.drawPath(spark, color = Color(0x3300E5FF), style = Stroke(1.5f))
+                    }
+                    else -> {
+                        val statusColor = if (tickTimer % 2f < 1f) Color(0x334CAF50) else Color(0x33F44336)
+                        scope.drawCircle(statusColor, radius = 3f, center = Offset(tileX + tileWidth * 0.8f, tileY + tileWidth * 0.2f))
+                    }
                 }
             }
             MapTheme.COSMIC_CORRIDOR -> {
-                if (tileHash % 4 == 0) {
-                    scope.drawArc(
-                        color = Color(0xFFFF4081).copy(alpha = 0.15f),
-                        startAngle = 0f,
-                        sweepAngle = 180f,
-                        useCenter = false,
-                        topLeft = Offset(tileX + tileWidth * 0.2f, tileY + tileWidth * 0.2f),
-                        size = Size(tileWidth * 0.6f, tileWidth * 0.6f),
-                        style = Stroke(4f)
-                    )
+                when (tileHash % 6) {
+                    0 -> {
+                        scope.drawArc(
+                            color = Color(0xFFFF4081).copy(alpha = 0.15f),
+                            startAngle = 0f,
+                            sweepAngle = 180f,
+                            useCenter = false,
+                            topLeft = Offset(tileX + tileWidth * 0.2f, tileY + tileWidth * 0.2f),
+                            size = Size(tileWidth * 0.6f, tileWidth * 0.6f),
+                            style = Stroke(4f)
+                        )
+                    }
+                    1 -> {
+                        scope.drawLine(Color(0x22FFFFFF), Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.3f), Offset(tileX + tileWidth * 0.7f, tileY + tileWidth * 0.7f), strokeWidth = 1f)
+                        scope.drawCircle(Color.White.copy(alpha = 0.3f), radius = 2f, center = Offset(tileX + tileWidth * 0.3f, tileY + tileWidth * 0.3f))
+                        scope.drawCircle(Color.White.copy(alpha = 0.3f), radius = 2f, center = Offset(tileX + tileWidth * 0.7f, tileY + tileWidth * 0.7f))
+                    }
+                    2 -> {
+                        scope.drawCircle(Color(0xFFaa00ff).copy(alpha = 0.25f), radius = 5f, center = Offset(tileX + tileWidth * 0.5f, tileY + tileWidth * 0.5f))
+                    }
+                    3 -> {
+                        scope.drawCircle(Color.White.copy(alpha = 0.2f), radius = 1.5f, center = Offset(tileX + tileWidth * 0.2f, tileY + tileWidth * 0.8f))
+                    }
+                    4 -> {
+                        scope.drawCircle(Color(0xFFFF4081).copy(alpha = 0.25f), radius = 3f, center = Offset(tileX + tileWidth * 0.8f, tileY + tileWidth * 0.2f))
+                    }
+                    else -> {
+                        scope.drawLine(Color(0x2200E5FF), Offset(tileX, tileY), Offset(tileX + tileWidth, tileY + tileWidth), strokeWidth = 1f)
+                    }
                 }
             }
         }
@@ -2096,124 +2854,6 @@ object GameSprites {
             size = Size(radius * 2f, radius * 0.5f)
         )
 
-        // Custom eerie progressive variations for obstacle meshes
-        when (type) {
-            "tree" -> {
-                when (levelIdx) {
-                    3 -> {
-                        // Withered Dead Tree: dark, branchy, no foliage
-                        scope.drawRect(Color(0xFF1B120C), topLeft = Offset(ox - 5f, oy - 12f), size = Size(10f, 32f))
-                        scope.drawLine(Color(0xFF1B120C), Offset(ox, oy - 5f), Offset(ox - 16f, oy - 18f), strokeWidth = 4f)
-                        scope.drawLine(Color(0xFF1B120C), Offset(ox, oy - 12f), Offset(ox + 18f, oy - 24f), strokeWidth = 3f)
-                        scope.drawLine(Color(0xFF1B120C), Offset(ox - 10f, oy - 12f), Offset(ox - 12f, oy - 24f), strokeWidth = 2.5f)
-                        return
-                    }
-                    4 -> {
-                        // Void Monolith: floating crystalline pillar with purple glow
-                        val hoverY = sin(tickTimer * 3.5f) * 6f
-                        val pulse = 1f + sin(tickTimer * 5f) * 0.08f
-                        val polyPath = Path().apply {
-                            moveTo(ox, oy - 38f + hoverY)
-                            lineTo(ox + 12f * pulse, oy - 14f + hoverY)
-                            lineTo(ox + 8f * pulse, oy + 12f + hoverY)
-                            lineTo(ox - 8f * pulse, oy + 12f + hoverY)
-                            lineTo(ox - 12f * pulse, oy - 14f + hoverY)
-                            close()
-                        }
-                        scope.drawPath(polyPath, color = Color(0xFF100520))
-                        scope.drawPath(polyPath, color = Color(0xFFaa00ff), style = Stroke(2.5f))
-                        
-                        // Floating core pink crystal
-                        scope.drawCircle(Color(0xFFFF4081), radius = 3.5f * pulse, center = Offset(ox, oy - 14f + hoverY))
-                        return
-                    }
-                }
-            }
-            "rocks" -> {
-                when (levelIdx) {
-                    3 -> {
-                        // Tombstone / Grave Marker
-                        scope.drawRoundRect(Color(0xFF424242), topLeft = Offset(ox - 12f, oy - 18f), size = Size(24f, 30f), cornerRadius = CornerRadius(6f, 6f))
-                        scope.drawRect(Color(0xFF212121), topLeft = Offset(ox - 15f, oy + 8f), size = Size(30f, 4f))
-                        // Engraved cross on tombstone
-                        scope.drawLine(Color(0xFFBDBDBD), Offset(ox, oy - 12f), Offset(ox, oy + 2f), strokeWidth = 2f)
-                        scope.drawLine(Color(0xFFBDBDBD), Offset(ox - 5f, oy - 7f), Offset(ox + 5f, oy - 7f), strokeWidth = 2f)
-                        return
-                    }
-                    4 -> {
-                        // Levitating Void Crystal
-                        val hoverY = sin(tickTimer * 4.5f) * 5f
-                        val crystalPath = Path().apply {
-                            moveTo(ox, oy - radius + hoverY)
-                            lineTo(ox + radius * 0.8f, oy + hoverY)
-                            lineTo(ox, oy + radius * 0.8f + hoverY)
-                            lineTo(ox - radius * 0.8f, oy + hoverY)
-                            close()
-                        }
-                        scope.drawPath(crystalPath, color = Color(0xFF0F021A))
-                        scope.drawPath(crystalPath, color = Color(0xFF00E5FF), style = Stroke(2f))
-                        return
-                    }
-                }
-            }
-            "pillar" -> {
-                when (levelIdx) {
-                    3 -> {
-                        // Broken Crumbling Temple Pillar
-                        scope.drawRect(Color(0xFF5D4037), topLeft = Offset(ox - 9f, oy - 10f), size = Size(18f, 20f))
-                        scope.drawRect(Color(0xFF8D6E63), topLeft = Offset(ox - 11f, oy + 8f), size = Size(22f, 4f))
-                        // Jagged broken top
-                        val breakPath = Path().apply {
-                            moveTo(ox - 9f, oy - 10f)
-                            lineTo(ox - 6f, oy - 16f)
-                            lineTo(ox - 2f, oy - 12f)
-                            lineTo(ox + 3f, oy - 18f)
-                            lineTo(ox + 9f, oy - 10f)
-                            close()
-                        }
-                        scope.drawPath(breakPath, color = Color(0xFF5D4037))
-                        // Bone fragments near base
-                        scope.drawLine(Color.White, Offset(ox - 14f, oy + 8f), Offset(ox - 18f, oy + 12f), strokeWidth = 2.5f)
-                        scope.drawLine(Color.White, Offset(ox + 12f, oy + 8f), Offset(ox + 16f, oy + 12f), strokeWidth = 2f)
-                        return
-                    }
-                    4 -> {
-                        // Runic Void Nexus
-                        val pulse = 0.6f + abs(sin(tickTimer * 4f)) * 0.4f
-                        scope.drawRect(Color(0xFF150A25), topLeft = Offset(ox - 8f, oy - 35f), size = Size(16f, 45f))
-                        scope.drawRect(Color(0xFFaa00ff), topLeft = Offset(ox - 8f, oy - 35f), size = Size(16f, 45f), style = Stroke(2f))
-                        // Glowing core runes
-                        scope.drawCircle(Color(0xFF00E5FF).copy(alpha = pulse), radius = 4f, center = Offset(ox, oy - 20f))
-                        scope.drawCircle(Color(0xFF00E5FF).copy(alpha = pulse), radius = 3f, center = Offset(ox, oy - 5f))
-                        return
-                    }
-                }
-            }
-            else -> {
-                // Wall / Obstacle barrier override
-                when (levelIdx) {
-                    3 -> {
-                        // Decayed Cracked Brick Wall with skeletal outline
-                        scope.drawRoundRect(Color(0xFF3E2723), topLeft = Offset(ox - 22f, oy - 15f), size = Size(44f, 30f), cornerRadius = CornerRadius(4f, 4f))
-                        scope.drawRoundRect(Color(0xFF2D1E17), topLeft = Offset(ox - 24f, oy - 3f), size = Size(48f, 6f), cornerRadius = CornerRadius(1f, 1f))
-                        // Draw red blood splatters
-                        scope.drawCircle(Color(0x99880E4F), radius = 5f, center = Offset(ox - 10f, oy - 5f))
-                        scope.drawCircle(Color(0x99880E4F), radius = 3f, center = Offset(ox + 8f, oy + 5f))
-                        return
-                    }
-                    4 -> {
-                        // Void Barrier: futuristic mechanical obsidian shield
-                        scope.drawRoundRect(Color(0xFF0A0216), topLeft = Offset(ox - 22f, oy - 15f), size = Size(44f, 30f), cornerRadius = CornerRadius(6f, 6f))
-                        scope.drawRoundRect(Color(0xFFaa00ff), topLeft = Offset(ox - 22f, oy - 15f), size = Size(44f, 30f), cornerRadius = CornerRadius(6f, 6f), style = Stroke(2f))
-                        // Neon electric line
-                        val pulse = 0.4f + abs(sin(tickTimer * 5f)) * 0.6f
-                        scope.drawLine(Color(0xFF00E5FF).copy(alpha = pulse), Offset(ox - 18f, oy), Offset(ox + 18f, oy), strokeWidth = 2.5f)
-                        return
-                    }
-                }
-            }
-        }
-
         when (theme) {
             MapTheme.FOREST -> {
                 when (type) {
@@ -2230,13 +2870,18 @@ object GameSprites {
                     "pillar" -> {
                         scope.drawRect(Color(0xFF90A4AE), topLeft = Offset(ox - 10f, oy - 35f), size = Size(20f, 45f))
                         scope.drawRect(Color(0xFFB0BEC5), topLeft = Offset(ox - 12f, oy - 40f), size = Size(24f, 6f))
-                        scope.drawRect(Color(0xFF37474F), topLeft = Offset(ox - 12f, oy + 5f), size = Size(24f, 6f))
                         scope.drawCircle(Color(0xFF4CAF50).copy(0.5f), radius = 8f, center = Offset(ox, oy + 5f))
                     }
+                    "wall_alt" -> {
+                        // Ancient stone fence/railing
+                        scope.drawRoundRect(Color(0xFF78909C), topLeft = Offset(ox - 24f, oy - 12f), size = Size(48f, 24f), cornerRadius = CornerRadius(3f, 3f))
+                        scope.drawRect(Color(0xFF546E7A), topLeft = Offset(ox - 16f, oy - 6f), size = Size(32f, 12f))
+                    }
                     else -> {
-                        scope.drawRoundRect(Color(0xFF8D6E63), topLeft = Offset(ox - 22f, oy - 15f), size = Size(44f, 10f), cornerRadius = CornerRadius(4f, 4f))
-                        scope.drawRoundRect(Color(0xFF795548), topLeft = Offset(ox - 24f, oy - 3f), size = Size(48f, 10f), cornerRadius = CornerRadius(4f, 4f))
-                        scope.drawRoundRect(Color(0xFF5D4037), topLeft = Offset(ox - 22f, oy + 9f), size = Size(44f, 10f), cornerRadius = CornerRadius(4f, 4f))
+                        // Dense hedge row
+                        scope.drawCircle(Color(0xFF1B5E20), radius = 22f, center = Offset(ox - 10f, oy))
+                        scope.drawCircle(Color(0xFF2E7D32), radius = 22f, center = Offset(ox + 10f, oy))
+                        scope.drawCircle(Color(0xFF4CAF50), radius = 16f, center = Offset(ox, oy - 8f))
                     }
                 }
             }
@@ -2246,10 +2891,8 @@ object GameSprites {
                         scope.drawRect(Color(0xFF212121), topLeft = Offset(ox - 4f, oy - 15f), size = Size(8f, 35f))
                         scope.drawLine(Color(0xFF212121), Offset(ox, oy - 5f), Offset(ox - 16f, oy - 20f), strokeWidth = 5f)
                         scope.drawLine(Color(0xFF212121), Offset(ox, oy - 12f), Offset(ox + 18f, oy - 25f), strokeWidth = 4f)
-                        val emberAlpha = 0.5f + abs(sin(tickTimer * 5f)) * 0.5f
-                        val glowColor = Color(0xFFFF3D00).copy(alpha = emberAlpha)
-                        scope.drawCircle(glowColor, radius = 5f, center = Offset(ox - 16f, oy - 20f))
-                        scope.drawCircle(glowColor, radius = 4f, center = Offset(ox + 18f, oy - 25f))
+                        val glow = 0.5f + abs(sin(tickTimer * 5f)) * 0.5f
+                        scope.drawCircle(Color(0xFFFF3D00).copy(alpha = glow), radius = 5f, center = Offset(ox - 16f, oy - 20f))
                     }
                     "rocks" -> {
                         scope.drawCircle(Color(0xFF1A0F0D), radius = radius, center = Offset(ox, oy))
@@ -2266,9 +2909,16 @@ object GameSprites {
                         scope.drawPath(path, color = Color(0xFFD84315))
                         scope.drawPath(path, color = Color(0xFFFFEA00), style = Stroke(2f))
                     }
+                    "wall_alt" -> {
+                        // lava pipes
+                        scope.drawRect(Color(0xFF3E2723), topLeft = Offset(ox - 24f, oy - 10f), size = Size(48f, 20f))
+                        val glow = 0.4f + abs(sin(tickTimer * 3f)) * 0.5f
+                        scope.drawLine(Color(0xFFFF3D00).copy(alpha = glow), Offset(ox - 24f, oy), Offset(ox + 24f, oy), strokeWidth = 5f)
+                    }
                     else -> {
-                        scope.drawRect(Color(0xFF2E2724), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
-                        scope.drawLine(Color(0xFFFF3D00), Offset(ox - 24f, oy), Offset(ox + 24f, oy), strokeWidth = 1.5f)
+                        // obsidian fortress block
+                        scope.drawRoundRect(Color(0xFF212121), topLeft = Offset(ox - 22f, oy - 15f), size = Size(44f, 30f), cornerRadius = CornerRadius(5f, 5f))
+                        scope.drawRoundRect(Color(0xFFD84315), topLeft = Offset(ox - 22f, oy - 15f), size = Size(44f, 30f), cornerRadius = CornerRadius(5f, 5f), style = Stroke(1.5f))
                     }
                 }
             }
@@ -2284,8 +2934,6 @@ object GameSprites {
                         scope.drawRect(Color(0xFF5D4037), topLeft = Offset(ox - 4f, oy + 5f), size = Size(8f, 12f))
                         scope.drawPath(path2, color = Color(0xFF80DEEA))
                         scope.drawPath(path1, color = Color(0xFFE0F7FA))
-                        scope.drawLine(Color.White, Offset(ox - 12f, oy - 15f), Offset(ox - 12f, oy - 5f), strokeWidth = 2f)
-                        scope.drawLine(Color.White, Offset(ox + 12f, oy - 15f), Offset(ox + 12f, oy - 5f), strokeWidth = 2f)
                     }
                     "rocks" -> {
                         scope.drawRoundRect(Color(0xCC80DEEA), topLeft = Offset(ox - radius, oy - radius), size = Size(radius * 2f, radius * 2f), cornerRadius = CornerRadius(6f, 6f))
@@ -2301,7 +2949,14 @@ object GameSprites {
                         scope.drawPath(iceSpike, color = Color(0xCCE0F7FA))
                         scope.drawPath(iceSpike, color = Color.White, style = Stroke(1f))
                     }
+                    "wall_alt" -> {
+                        // spiked wood fence
+                        scope.drawRect(Color(0xFF5D4037), topLeft = Offset(ox - 22f, oy - 5f), size = Size(44f, 10f))
+                        scope.drawRect(Color(0xFF3E2723), topLeft = Offset(ox - 20f, oy - 12f), size = Size(6f, 22f))
+                        scope.drawRect(Color(0xFF3E2723), topLeft = Offset(ox + 14f, oy - 12f), size = Size(6f, 22f))
+                    }
                     else -> {
+                        // solid ice glacier blocks
                         scope.drawRoundRect(Color(0xFFECEFF1), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), cornerRadius = CornerRadius(4f, 4f))
                         scope.drawRect(Color(0x4080DEEA), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), style = Stroke(2f))
                     }
@@ -2312,22 +2967,25 @@ object GameSprites {
                     "tree" -> {
                         scope.drawRect(Color(0xFF3E2723), topLeft = Offset(ox - 5f, oy - 12f), size = Size(10f, 32f))
                         scope.drawCircle(Color(0xFF2E7D32), radius = 16f, center = Offset(ox, oy - 18f))
-                        scope.drawLine(Color(0xFF00E676), Offset(ox - 10f, oy - 10f), Offset(ox - 12f, oy + 12f), strokeWidth = 2.5f)
-                        scope.drawLine(Color(0xFF00E676), Offset(ox + 12f, oy - 12f), Offset(ox + 14f, oy + 8f), strokeWidth = 2.5f)
                     }
                     "rocks" -> {
                         scope.drawCircle(Color(0xFF1B5E20), radius = radius, center = Offset(ox, oy))
-                        scope.drawCircle(Color(0xFF00E676), radius = radius * 0.5f, center = Offset(ox + 3f, oy - 2f))
                     }
                     "pillar" -> {
                         scope.drawRect(Color(0xFFF5F5F5), topLeft = Offset(ox - 7f, oy - 12f), size = Size(14f, 30f))
                         scope.drawOval(Color(0xFF9C27B0), topLeft = Offset(ox - 20f, oy - 28f), size = Size(40f, 20f))
-                        scope.drawCircle(Color.White, radius = 3.5f, center = Offset(ox - 8f, oy - 22f))
-                        scope.drawCircle(Color.White, radius = 3.5f, center = Offset(ox + 8f, oy - 20f))
+                    }
+                    "wall_alt" -> {
+                        // green dripping stones
+                        scope.drawRect(Color(0xFF37474F), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
+                        scope.drawCircle(Color(0xFF00E676), radius = 6f, center = Offset(ox, oy + 5f))
                     }
                     else -> {
-                        scope.drawRect(Color(0xFF455A64), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
-                        scope.drawRect(Color(0xFF4CAF50).copy(0.4f), topLeft = Offset(ox - 24f, oy - 15f), size = Size(12f, 30f))
+                        // rusty iron metal grate
+                        scope.drawRect(Color(0xFF8D6E63), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), style = Stroke(3f))
+                        for (i in -16..16 step 8) {
+                            scope.drawLine(Color(0xFF5D4037), Offset(ox + i, oy - 15f), Offset(ox + i, oy + 15f), strokeWidth = 2.5f)
+                        }
                     }
                 }
             }
@@ -2336,21 +2994,98 @@ object GameSprites {
                     "tree" -> {
                         scope.drawRect(Color(0xFFFFD700), topLeft = Offset(ox - 4f, oy - 10f), size = Size(8f, 25f))
                         scope.drawCircle(Color(0xFFC5A059), radius = 18f, center = Offset(ox, oy - 16f))
-                        scope.drawCircle(Color(0xFFE040FB).copy(alpha = 0.6f), radius = 6f, center = Offset(ox, oy - 16f))
                     }
                     "rocks" -> {
                         scope.drawRoundRect(Color(0xFFFFD700), topLeft = Offset(ox - 18f, oy - 10f), size = Size(36f, 20f), cornerRadius = CornerRadius(4f, 4f))
-                        scope.drawRect(Color(0xFF3E2723), topLeft = Offset(ox - 18f, oy - 2f), size = Size(36f, 3f))
-                        scope.drawCircle(Color.Red, radius = 3f, center = Offset(ox, oy - 2f))
                     }
                     "pillar" -> {
                         scope.drawRect(Color(0xFFFFD700), topLeft = Offset(ox - 10f, oy - 38f), size = Size(20f, 48f))
-                        scope.drawRect(Color(0xFFC5A059), topLeft = Offset(ox - 13f, oy - 43f), size = Size(26f, 6f))
-                        scope.drawCircle(Color(0xFF00FFCC), radius = 5f, center = Offset(ox, oy - 20f))
+                    }
+                    "wall_alt" -> {
+                        // royal gold fence
+                        scope.drawRect(Color(0xFFFFD700), topLeft = Offset(ox - 24f, oy - 6f), size = Size(48f, 12f))
+                        scope.drawRect(Color(0xFFC5A059), topLeft = Offset(ox - 22f, oy - 12f), size = Size(4f, 24f))
+                        scope.drawRect(Color(0xFFC5A059), topLeft = Offset(ox + 18f, oy - 12f), size = Size(4f, 24f))
                     }
                     else -> {
+                        // golden brick crypt wall
                         scope.drawRect(Color(0xFFD7CCC8), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
                         scope.drawRect(Color(0xFFFFD700), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), style = Stroke(2f))
+                    }
+                }
+            }
+            MapTheme.CASTLE_RUINS -> {
+                when (type) {
+                    "tree" -> {
+                        scope.drawRect(Color(0xFF212121), topLeft = Offset(ox - 5f, oy - 10f), size = Size(10f, 30f))
+                    }
+                    "rocks" -> {
+                        scope.drawCircle(Color(0xFF616161), radius = radius, center = Offset(ox, oy))
+                    }
+                    "pillar" -> {
+                        scope.drawRect(Color(0xFF424242), topLeft = Offset(ox - 8f, oy - 30f), size = Size(16f, 40f))
+                    }
+                    "wall_alt" -> {
+                        // iron spike railing
+                        scope.drawRect(Color(0xFF212121), topLeft = Offset(ox - 24f, oy - 4f), size = Size(48f, 8f))
+                        for (i in -20..20 step 10) {
+                            scope.drawLine(Color(0xFF424242), Offset(ox + i, oy - 15f), Offset(ox + i, oy + 15f), strokeWidth = 2f)
+                        }
+                    }
+                    else -> {
+                        // castle stonework rampart
+                        scope.drawRect(Color(0xFF616161), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
+                        scope.drawRect(Color(0xFF212121), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), style = Stroke(2f))
+                    }
+                }
+            }
+            MapTheme.DEEP_JUNGLE -> {
+                when (type) {
+                    "tree" -> {
+                        scope.drawRect(Color(0xFF5D4037), topLeft = Offset(ox - 5f, oy - 10f), size = Size(10f, 30f))
+                        scope.drawCircle(Color(0xFF1B5E20), radius = 20f, center = Offset(ox, oy - 20f))
+                    }
+                    "rocks" -> {
+                        scope.drawCircle(Color(0xFF9E9E9E), radius = radius, center = Offset(ox, oy))
+                    }
+                    "pillar" -> {
+                        scope.drawRect(Color(0xFF8D6E63), topLeft = Offset(ox - 8f, oy - 30f), size = Size(16f, 40f))
+                    }
+                    "wall_alt" -> {
+                        // overgrown logs/vine barricade
+                        scope.drawRoundRect(Color(0xFF3E2723), topLeft = Offset(ox - 24f, oy - 12f), size = Size(48f, 24f), cornerRadius = CornerRadius(4f, 4f))
+                        scope.drawLine(Color(0xFF4CAF50), Offset(ox - 24f, oy - 12f), Offset(ox + 24f, oy + 12f), strokeWidth = 3f)
+                    }
+                    else -> {
+                        // thick jungle moss bricks
+                        scope.drawRect(Color(0xFF33691E), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
+                    }
+                }
+            }
+            MapTheme.ANCIENT_RUINS -> {
+                when (type) {
+                    "tree" -> {
+                        scope.drawRect(Color(0xFF5D4037), topLeft = Offset(ox - 4f, oy - 12f), size = Size(8f, 28f))
+                    }
+                    "rocks" -> {
+                        scope.drawCircle(Color(0xFFD7CCC8), radius = radius, center = Offset(ox, oy))
+                    }
+                    "pillar" -> {
+                        val obelisk = Path().apply {
+                            moveTo(ox, oy - 40f)
+                            lineTo(ox + 10f, oy + 8f)
+                            lineTo(ox - 10f, oy + 8f)
+                            close()
+                        }
+                        scope.drawPath(obelisk, color = Color(0xFFC5A059))
+                    }
+                    "wall_alt" -> {
+                        // desert palisade posts
+                        scope.drawRect(Color(0xFF8D6E63), topLeft = Offset(ox - 22f, oy - 8f), size = Size(44f, 16f))
+                    }
+                    else -> {
+                        // sandstone brick wall block
+                        scope.drawRoundRect(Color(0xFFD7CCC8), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), cornerRadius = CornerRadius(3f, 3f))
                     }
                 }
             }
@@ -2365,7 +3100,6 @@ object GameSprites {
                             close()
                         }
                         scope.drawPath(leafPath, color = Color(0xCC00E5FF))
-                        scope.drawCircle(Color.White.copy(0.7f), radius = 4f, center = Offset(ox, oy - 22f))
                     }
                     "rocks" -> {
                         val path = Path().apply {
@@ -2376,17 +3110,119 @@ object GameSprites {
                             close()
                         }
                         scope.drawPath(path, color = Color(0xFF2979FF))
-                        scope.drawPath(path, color = Color.White, style = Stroke(1.5f))
                     }
                     "pillar" -> {
                         scope.drawRect(Color(0x8000E5FF), topLeft = Offset(ox - 8f, oy - 35f), size = Size(16f, 45f))
-                        scope.drawRect(Color(0xFF00E5FF), topLeft = Offset(ox - 8f, oy - 35f), size = Size(16f, 45f), style = Stroke(2f))
-                        val flashPos = (tickTimer * 60f % 45f) - 35f
-                        scope.drawCircle(Color.White, radius = 3f, center = Offset(ox, oy + flashPos))
+                    }
+                    "wall_alt" -> {
+                        // laser forcefield
+                        scope.drawRect(Color(0xFF00E5FF), topLeft = Offset(ox - 22f, oy - 15f), size = Size(4f, 30f))
+                        scope.drawRect(Color(0xFF00E5FF), topLeft = Offset(ox + 18f, oy - 15f), size = Size(4f, 30f))
+                        val lineGlow = 0.5f + abs(sin(tickTimer * 6f)) * 0.5f
+                        scope.drawLine(Color(0xFFFF4081).copy(alpha = lineGlow), Offset(ox - 18f, oy), Offset(ox + 18f, oy), strokeWidth = 3f)
                     }
                     else -> {
-                        scope.drawRect(Color(0xFFE0F7FA), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
-                        scope.drawLine(Color(0xFFE040FB), Offset(ox - 24f, oy - 15f), Offset(ox + 24f, oy + 15f), strokeWidth = 2f)
+                        // reflective glass barrier
+                        scope.drawRect(Color(0xAA00E5FF), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
+                        scope.drawLine(Color.White, Offset(ox - 20f, oy - 10f), Offset(ox + 20f, oy + 10f), strokeWidth = 2f)
+                    }
+                }
+            }
+            MapTheme.ABYSS_VOID -> {
+                when (type) {
+                    "tree" -> {
+                        scope.drawCircle(Color(0xFFaa00ff), radius = 10f, center = Offset(ox, oy - 18f))
+                    }
+                    "rocks" -> {
+                        scope.drawCircle(Color(0xFF311B92), radius = radius, center = Offset(ox, oy))
+                    }
+                    "pillar" -> {
+                        scope.drawRect(Color(0xFF1A237E), topLeft = Offset(ox - 6f, oy - 30f), size = Size(12f, 40f))
+                    }
+                    "wall_alt" -> {
+                        // cosmic grid
+                        val pulse = 0.4f + abs(sin(tickTimer * 3f)) * 0.6f
+                        scope.drawRect(Color(0xFF1A0A32), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
+                        scope.drawRect(Color(0xFFaa00ff).copy(alpha = pulse), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), style = Stroke(2f))
+                    }
+                    else -> {
+                        // solid void barrier
+                        scope.drawRect(Color(0xFF0D051A), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
+                        scope.drawRect(Color(0xFF00E5FF), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), style = Stroke(1.5f))
+                    }
+                }
+            }
+            MapTheme.SUNKEN_LAGOON -> {
+                when (type) {
+                    "tree" -> {
+                        val path = Path().apply {
+                            moveTo(ox, oy + 10f)
+                            quadraticTo(ox - 10f, oy - 10f, ox, oy - 30f)
+                            quadraticTo(ox + 10f, oy - 10f, ox, oy + 10f)
+                        }
+                        scope.drawPath(path, color = Color(0xFF00ACC1))
+                    }
+                    "rocks" -> {
+                        scope.drawCircle(Color(0xFFEC407A), radius = radius, center = Offset(ox, oy))
+                    }
+                    "pillar" -> {
+                        scope.drawRect(Color(0xFF006064), topLeft = Offset(ox - 8f, oy - 32f), size = Size(16f, 42f))
+                    }
+                    "wall_alt" -> {
+                        // seaweed palisade
+                        scope.drawRect(Color(0xFF004D40), topLeft = Offset(ox - 24f, oy - 5f), size = Size(48f, 10f))
+                    }
+                    else -> {
+                        // coral blocks
+                        scope.drawRoundRect(Color(0xFFEC407A), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), cornerRadius = CornerRadius(6f, 6f))
+                    }
+                }
+            }
+            MapTheme.CLOUD_SPIRE -> {
+                when (type) {
+                    "tree" -> {
+                        scope.drawRect(Color(0xFF8D6E63), topLeft = Offset(ox - 4f, oy - 10f), size = Size(8f, 25f))
+                        scope.drawCircle(Color(0xFF80DEEA), radius = 18f, center = Offset(ox, oy - 18f))
+                    }
+                    "rocks" -> {
+                        scope.drawCircle(Color(0xFFECEFF1), radius = radius, center = Offset(ox, oy))
+                    }
+                    "pillar" -> {
+                        scope.drawRect(Color(0xFFECEFF1), topLeft = Offset(ox - 8f, oy - 35f), size = Size(16f, 45f))
+                    }
+                    "wall_alt" -> {
+                        // golden handrail
+                        scope.drawLine(Color(0xFFFFD700), Offset(ox - 24f, oy - 8f), Offset(ox + 24f, oy - 8f), strokeWidth = 3f)
+                        scope.drawRect(Color(0xFFECEFF1), topLeft = Offset(ox - 20f, oy - 8f), size = Size(4f, 20f))
+                        scope.drawRect(Color(0xFFECEFF1), topLeft = Offset(ox + 16f, oy - 8f), size = Size(4f, 20f))
+                    }
+                    else -> {
+                        // marble banister
+                        scope.drawRect(Color(0xFFECEFF1), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
+                        scope.drawRect(Color(0xFFFFD700), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), style = Stroke(1f))
+                    }
+                }
+            }
+            MapTheme.SHADOW_FEN -> {
+                when (type) {
+                    "tree" -> {
+                        scope.drawRect(Color(0xFF2D1E17), topLeft = Offset(ox - 5f, oy - 10f), size = Size(10f, 30f))
+                        scope.drawCircle(Color(0xFF311B92), radius = 16f, center = Offset(ox, oy - 18f))
+                    }
+                    "rocks" -> {
+                        scope.drawCircle(Color(0xFF263238), radius = radius, center = Offset(ox, oy))
+                    }
+                    "pillar" -> {
+                        scope.drawRect(Color(0xFF4A148C), topLeft = Offset(ox - 6f, oy - 30f), size = Size(12f, 40f))
+                    }
+                    "wall_alt" -> {
+                        // witch wood post fence
+                        scope.drawRect(Color(0xFF2D1E17), topLeft = Offset(ox - 24f, oy - 6f), size = Size(48f, 12f))
+                    }
+                    else -> {
+                        // gnarled black thorn hedge
+                        scope.drawCircle(Color(0xFF000000), radius = 16f, center = Offset(ox, oy))
+                        scope.drawLine(Color(0xFF311B92), Offset(ox - 20f, oy - 10f), Offset(ox + 20f, oy + 10f), strokeWidth = 3f)
                     }
                 }
             }
@@ -2394,27 +3230,70 @@ object GameSprites {
                 when (type) {
                     "tree" -> {
                         scope.drawRect(Color(0xFF37474F), topLeft = Offset(ox - 6f, oy - 25f), size = Size(12f, 45f))
-                        scope.drawCircle(Color(0xFFFFEA00), radius = 6f, center = Offset(ox, oy - 25f))
-                        scope.drawLine(Color(0xFF00E5FF), Offset(ox - 6f, oy - 10f), Offset(ox + 6f, oy + 5f), strokeWidth = 2f)
                     }
                     "rocks" -> {
                         scope.drawCircle(Color(0xFF455A64), radius = radius, center = Offset(ox, oy))
-                        scope.drawCircle(Color(0xFF78909C), radius = radius * 0.7f, center = Offset(ox + 2f, oy + 2f))
-                        scope.drawLine(Color(0xFF212121), Offset(ox - radius, oy), Offset(ox + radius, oy), strokeWidth = 3f)
                     }
                     "pillar" -> {
                         scope.drawRect(Color(0xFF263238), topLeft = Offset(ox - 12f, oy - 35f), size = Size(24f, 45f))
-                        scope.drawRect(Color(0xFF00E5FF), topLeft = Offset(ox - 6f, oy - 28f), size = Size(12f, 10f))
-                        if (tickTimer * 60f % 10 < 3) {
-                            scope.drawLine(Color.White, Offset(ox - 15f, oy - 28f), Offset(ox + 15f, oy - 28f), strokeWidth = 1.5f)
-                        }
+                    }
+                    "wall_alt" -> {
+                        // copper laser fence
+                        scope.drawRect(Color(0xFF37474F), topLeft = Offset(ox - 22f, oy - 15f), size = Size(4f, 30f))
+                        scope.drawRect(Color(0xFF37474F), topLeft = Offset(ox + 18f, oy - 15f), size = Size(4f, 30f))
+                        val arcGlow = 0.5f + abs(sin(tickTimer * 8f)) * 0.5f
+                        scope.drawLine(Color(0xFF00E5FF).copy(alpha = arcGlow), Offset(ox - 18f, oy), Offset(ox + 18f, oy), strokeWidth = 2.5f)
                     }
                     else -> {
+                        // bolted steel partition plate
                         scope.drawRect(Color(0xFF546E7A), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
-                        scope.drawRect(Color(0xFF37474F), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), style = Stroke(2f))
-                        scope.drawLine(Color(0xFFFFEB3B), Offset(ox - 20f, oy - 5f), Offset(ox - 10f, oy + 5f), strokeWidth = 4f)
-                        scope.drawLine(Color(0xFFFFEB3B), Offset(ox - 5f, oy - 5f), Offset(ox + 5f, oy + 5f), strokeWidth = 4f)
-                        scope.drawLine(Color(0xFFFFEB3B), Offset(ox + 10f, oy - 5f), Offset(ox + 20f, oy + 5f), strokeWidth = 4f)
+                        scope.drawCircle(Color(0xFF37474F), radius = 2f, center = Offset(ox - 20f, oy - 11f))
+                        scope.drawCircle(Color(0xFF37474F), radius = 2f, center = Offset(ox + 20f, oy - 11f))
+                        scope.drawCircle(Color(0xFF37474F), radius = 2f, center = Offset(ox - 20f, oy + 11f))
+                        scope.drawCircle(Color(0xFF37474F), radius = 2f, center = Offset(ox + 20f, oy + 11f))
+                    }
+                }
+            }
+            MapTheme.COSMIC_CORRIDOR -> {
+                when (type) {
+                    "tree" -> {
+                        val glow = 0.5f + abs(sin(tickTimer * 5f)) * 0.5f
+                        scope.drawCircle(Color(0x9911072F), radius = radius * 1.2f, center = Offset(ox, oy))
+                        scope.drawCircle(Color(0xFFaa00ff).copy(alpha = glow), radius = radius * 0.9f, center = Offset(ox, oy))
+                        scope.drawCircle(Color.White, radius = radius * 0.4f, center = Offset(ox, oy))
+                        repeat(3) { i ->
+                            val a = tickTimer * 3f + i * 2f
+                            scope.drawCircle(Color(0xFFFF4081), radius = 3f, center = Offset(ox + cos(a) * radius * 1.5f, oy + sin(a) * radius * 1.1f))
+                        }
+                    }
+                    "rocks" -> {
+                        val shard = Path().apply {
+                            moveTo(ox, oy - radius)
+                            lineTo(ox + radius * 0.8f, oy)
+                            lineTo(ox, oy + radius)
+                            lineTo(ox - radius * 0.8f, oy)
+                            close()
+                        }
+                        scope.drawPath(shard, color = Color(0xFFE040FB))
+                        scope.drawPath(shard, color = Color(0xFF00E5FF), style = Stroke(1.5f))
+                    }
+                    "pillar" -> {
+                        scope.drawRect(Color(0xFF050212), topLeft = Offset(ox - 8f, oy - 35f), size = Size(16f, 45f))
+                        scope.drawRect(Color(0xFFFF4081), topLeft = Offset(ox - 8f, oy - 35f), size = Size(16f, 45f), style = Stroke(1.5f))
+                        val pulseColor = if (tickTimer % 1f < 0.5f) Color(0xFF00E5FF) else Color(0xFFaa00ff)
+                        scope.drawLine(pulseColor, Offset(ox, oy - 30f), Offset(ox, oy + 5f), strokeWidth = 2f)
+                    }
+                    "wall_alt" -> {
+                        scope.drawCircle(Color(0xFFFF4081), radius = 6f, center = Offset(ox - 22f, oy))
+                        scope.drawCircle(Color(0xFFFF4081), radius = 6f, center = Offset(ox + 22f, oy))
+                        val pulse = 0.4f + abs(sin(tickTimer * 6f)) * 0.6f
+                        scope.drawLine(Color(0xFF00E5FF).copy(alpha = pulse), Offset(ox - 22f, oy), Offset(ox + 22f, oy), strokeWidth = 3f)
+                        scope.drawLine(Color.White, Offset(ox - 22f, oy), Offset(ox + 22f, oy), strokeWidth = 1f)
+                    }
+                    else -> {
+                        scope.drawRect(Color(0xFF11072F), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f))
+                        scope.drawRect(Color(0xFF00E5FF), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), style = Stroke(2f))
+                        scope.drawLine(Color(0xFFFF4081).copy(alpha = 0.5f), Offset(ox - 12f, oy - 15f), Offset(ox + 12f, oy + 15f), strokeWidth = 1.5f)
                     }
                 }
             }
@@ -2429,6 +3308,9 @@ object GameSprites {
                     }
                     "pillar" -> {
                         scope.drawRect(Color(0xFF78909C), topLeft = Offset(ox - 9f, oy - 30f), size = Size(18f, 40f))
+                    }
+                    "wall_alt" -> {
+                        scope.drawRoundRect(Color(0xFF5D4037), topLeft = Offset(ox - 22f, oy - 15f), size = Size(44f, 30f), cornerRadius = CornerRadius(4f, 4f))
                     }
                     else -> {
                         scope.drawRoundRect(Color(0xFF455A64), topLeft = Offset(ox - 24f, oy - 15f), size = Size(48f, 30f), cornerRadius = CornerRadius(4f, 4f))

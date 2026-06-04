@@ -2,6 +2,9 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.content.Context
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import com.example.data.SettingsManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +15,9 @@ import com.example.audio.GameAudioManager
 import com.example.data.GameDatabase
 import com.example.data.GameRepository
 import com.example.data.SaveState
+import com.example.data.parseHeroStats
+import com.example.data.parseHeroElementAffinities
+import com.example.data.parseItemImbuements
 import com.example.model.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,10 +38,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-class GameViewModel(application: Application) : AndroidViewModel(application) {
+@HiltViewModel
+class GameViewModel @Inject constructor(
+    application: Application,
+    private val repository: GameRepository,
+    val audioManager: GameAudioManager,
+    private val settingsManager: SettingsManager
+) : AndroidViewModel(application) {
 
-    private val gameDatabase = GameDatabase.getDatabase(application)
-    private val repository = GameRepository(gameDatabase.gameDao())
     private val saveStateMutex = Mutex()
 
     // --- Database save state exposed as a reactive StateFlow ---
@@ -63,10 +73,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         
-        // Save to prefs
+        // Save to settingsManager
         viewModelScope.launch(Dispatchers.IO) {
-            val sharedPrefs = getApplication<Application>().getSharedPreferences("az_survivor_prefs", Context.MODE_PRIVATE)
-            sharedPrefs.edit().putInt("last_active_slot", slotId).apply()
+            settingsManager.saveInt("last_active_slot", slotId)
         }
     }
 
@@ -154,7 +163,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    private val _showCinematicIntro = mutableStateOf(true)
+    var showCinematicIntro: Boolean
+        get() = _showCinematicIntro.value
+        set(value) {
+            _showCinematicIntro.value = value
+            if (value) {
+                stopAllAudio()
+            } else {
+                triggerAudioRefresh()
+            }
+        }
     var cameFromTown by mutableStateOf(false)
+    var cameFromMarketplace by mutableStateOf(false)
+    var cameFromMarketplaceSpawning by mutableStateOf(false)
+    var cameFromLeodones by mutableStateOf(false)
+    var cameFromLeodonesSpawning by mutableStateOf(false)
+
+    var activeLocationBannerTitle by mutableStateOf<String?>(null)
+    var activeLocationBannerSubtitle by mutableStateOf<String?>(null)
+    var locationBannerTriggerToken by mutableStateOf(0)
+
+    fun triggerLocationBanner(title: String, subtitle: String) {
+        activeLocationBannerTitle = title
+        activeLocationBannerSubtitle = subtitle
+        locationBannerTriggerToken++
+    }
 
     // --- Active Live Run Game States ---
     var playerX by mutableStateOf(0f)
@@ -215,11 +249,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
-            // Save to SharedPreferences
+            // Save to SettingsManager
             viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    val sharedPrefs = getApplication<Application>().getSharedPreferences("az_survivor_prefs", Context.MODE_PRIVATE)
-                    sharedPrefs.edit().putString("last_hero", value.name).apply()
+                    settingsManager.saveString("last_hero", value.name)
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
@@ -259,11 +292,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     var showLevelUpOverlay by mutableStateOf(false)
     var showUpgradePathOverlay by mutableStateOf(false)
     var showCharacterUi by mutableStateOf(false)
+    var characterUiActiveTab by mutableStateOf(0)
     var showPauseMenu by mutableStateOf(false)
 
-    val audioManager = GameAudioManager(application, viewModelScope) {
-        triggerAudioRefresh()
-    }
+
 
     val isMusicEnabled: Boolean
         get() = audioManager.isMusicEnabled
@@ -286,7 +318,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val eqItems = listOf<String>(
                 pStore.equippedWeapon, pStore.equippedArmor, pStore.equippedHeadgear,
                 pStore.equippedGauntlets, pStore.equippedBoots, pStore.equippedAccessory
-            ).mapNotNull { id -> EquipmentCatalog.items.find { it.id == id } }
+            ).mapNotNull { id -> EquipmentCatalog.findItem(id) }
             eqItems.forEach { eqMight += it.bonusMight }
             val mightMultiplier = selectedHero.baseMight * (1f + pStore.statStrength * 0.1f + pStore.townStrengthObeliskLevel * 0.05f + eqMight)
             val inRunMightMod = 1f + (passiveAbilitiesMap["might"] ?: 0) * 0.1f
@@ -308,7 +340,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val eqItems = listOf<String>(
                 pStore.equippedWeapon, pStore.equippedArmor, pStore.equippedHeadgear,
                 pStore.equippedGauntlets, pStore.equippedBoots, pStore.equippedAccessory
-            ).mapNotNull { id -> EquipmentCatalog.items.find { it.id == id } }
+            ).mapNotNull { id -> EquipmentCatalog.findItem(id) }
             eqItems.forEach { eqSpeed += it.bonusSpeed }
             val agilityBonus = pStore.statAgility * 0.02f
             val speedMult = selectedHero.baseSpeed * (1f + pStore.statMovespeed * 0.05f + agilityBonus + eqSpeed)
@@ -323,7 +355,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val eqItems = listOf<String>(
                 pStore.equippedWeapon, pStore.equippedArmor, pStore.equippedHeadgear,
                 pStore.equippedGauntlets, pStore.equippedBoots, pStore.equippedAccessory
-            ).mapNotNull { id -> EquipmentCatalog.items.find { it.id == id } }
+            ).mapNotNull { id -> EquipmentCatalog.findItem(id) }
             eqItems.forEach { eqRegen += it.bonusRegen }
             val baseRegen = selectedHero.baseRegen + (pStore.statWisdom * 0.15f) + eqRegen
             val inRunRegenMod = (passiveAbilitiesMap["regen"] ?: 0) * 0.5f
@@ -363,10 +395,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val summonedFootmen = mutableListOf<SummonedFootman>()
 
     // Unique IDs for entities
-    private var entityIdCounter = 0L
+    var entityIdCounter = 0L
     private var gameLoopJob: Job? = null
 
     init {
+        audioManager.onAudioRefreshNeeded = {
+            triggerAudioRefresh()
+        }
         // Initialize empty database records for all slots if absent
         viewModelScope.launch {
             for (id in 1..8) {
@@ -378,10 +413,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             
-            // Load last active slot from prefs
+            // Load last active slot from settingsManager
             val lastSlot = withContext(Dispatchers.IO) {
-                val sharedPrefs = getApplication<Application>().getSharedPreferences("az_survivor_prefs", Context.MODE_PRIVATE)
-                sharedPrefs.getInt("last_active_slot", 1)
+                settingsManager.getInt("last_active_slot", 1)
             }
             currentSlotId = lastSlot
             observeSaveStateForSlot(lastSlot)
@@ -395,11 +429,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         screenState = state
         if (state == ScreenState.Town) {
             isResumePending = isResume
+            triggerLocationBanner("MALASUGUE TOWN", "Salmonan Kingdom | Agdao Island")
+        }
+        if (state == ScreenState.Marketplace) {
+            triggerLocationBanner("SALMONAN MARKETPLACE", "Salmonan Kingdom")
+        }
+        if (state == ScreenState.LeodonesResidence) {
+            triggerLocationBanner("LEODONES RESIDENCE", "Leodones Clan | South of Malasugue")
         }
         if (state == ScreenState.ActiveGame) {
             if (!isResume) {
                 startNewGame()
             } else {
+                triggerLocationBanner(currentRunMapTheme.displayName.uppercase(), "Floor $runStageLevel | Resuming Battle")
                 if (gameLoopJob == null) {
                     gameLoopJob = viewModelScope.launch(Dispatchers.Default) {
                         while (true) {
@@ -418,7 +460,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun enterBluePortal() {
         if (!showPortals) return
-        showPortals = false
         isNearBluePortal = false
         isNearRedPortal = false
         playerHp = playerMaxHp
@@ -429,6 +470,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         synchronized(xpGems) { xpGems.safeClear() }
         spawnFlashDamageFloatingText("🌀 RETURNING TO TOWN...", playerX, playerY - 45f, Color(0xFF00FFB3))
         saveActiveRunState()
+        showPortals = false
         viewModelScope.launch {
             delay(1000)
             navigateTo(ScreenState.Town, isResume = true)
@@ -436,17 +478,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun isBossType(type: MonsterType): Boolean {
-        return type == MonsterType.FROST_LICH ||
-               type == MonsterType.VOID_TERROR ||
-               type == MonsterType.DESERT_EMPEROR ||
-               type == MonsterType.TOXIC_HYDRA ||
-               type == MonsterType.NEON_MECH ||
-               type == MonsterType.GRAND_SKELETON ||
-               type == MonsterType.VILE_SAGE ||
-               type == MonsterType.DEATH_KNIGHT ||
-               type == MonsterType.COMMANDO_WOLF ||
-               type == MonsterType.ANCIENT_BEETLE ||
-               type == MonsterType.ELITE_BOSS
+        return type.isStageBoss
     }
 
     fun advanceToNextStageLevel() {
@@ -473,6 +505,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         saveActiveRunState()
         triggerAudioRefresh()
         isPaused = false
+        triggerLocationBanner(currentRunMapTheme.displayName.uppercase(), "Floor $runStageLevel | The Descent Continues")
     }
 
     fun enterRedPortal() {
@@ -507,9 +540,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     saved.equippedGauntlets,
                     saved.equippedBoots,
                     saved.equippedAccessory
-                ).mapNotNull { id -> EquipmentCatalog.items.find { it.id == id } }
+                ).mapNotNull { id -> EquipmentCatalog.findItem(id) }
                 val eqGold = eqItems.sumOf { it.bonusGold.toDouble() }.toFloat()
-
+                
                 val torment = saved.portalTormentLevel
                 val tormentGoldBonus = when (torment) {
                     1 -> 0.5f
@@ -753,6 +786,31 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         _selectedCompanion = CompanionType.FROSTY
                         current.copy(gold = current.gold - cost, unlockedPet7 = true, runCompanion = "FROSTY")
                     }
+                    "pet8" -> {
+                        if (current.unlockedPet8) return@withLock
+                        _selectedCompanion = CompanionType.VOID_NEKO
+                        current.copy(gold = current.gold - cost, unlockedPet8 = true, runCompanion = "VOID_NEKO")
+                    }
+                    "pet9" -> {
+                        if (current.unlockedPet9) return@withLock
+                        _selectedCompanion = CompanionType.CYBER_PUP
+                        current.copy(gold = current.gold - cost, unlockedPet9 = true, runCompanion = "CYBER_PUP")
+                    }
+                    "pet10" -> {
+                        if (current.unlockedPet10) return@withLock
+                        _selectedCompanion = CompanionType.GOLD_PIGGY
+                        current.copy(gold = current.gold - cost, unlockedPet10 = true, runCompanion = "GOLD_PIGGY")
+                    }
+                    "pet11" -> {
+                        if (current.unlockedPet11) return@withLock
+                        _selectedCompanion = CompanionType.GOOPY
+                        current.copy(gold = current.gold - cost, unlockedPet11 = true, runCompanion = "GOOPY")
+                    }
+                    "pet12" -> {
+                        if (current.unlockedPet12) return@withLock
+                        _selectedCompanion = CompanionType.SHADOW_OWL
+                        current.copy(gold = current.gold - cost, unlockedPet12 = true, runCompanion = "SHADOW_OWL")
+                    }
                     else -> current
                 }
 
@@ -990,211 +1048,503 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun spawnBattleObstacles() {
         synchronized(battleObstacles) {
             battleObstacles.clear()
+            val theme = currentRunMapTheme
             val levelIdx = ((runStageLevel - 1) % 4) + 1
-            when (levelIdx) {
-                1 -> {
-                    // Scattered wilderness: 40 obstacles spread across [-2300f, 2300f]
-                    repeat(40) {
-                        var ox: Float
-                        var oy: Float
-                        var dist: Float
-                        var attempts = 0
-                        do {
-                            ox = (Random.nextFloat() * 4600f) - 2300f
-                            oy = (Random.nextFloat() * 4600f) - 2300f
-                            dist = sqrt((ox - playerX) * (ox - playerX) + (oy - playerY) * (oy - playerY))
-                            attempts++
-                        } while (dist < 180f && attempts < 100)
-                        
-                        val type = when (Random.nextInt(4)) {
-                            0 -> "tree"
-                            1 -> "rocks"
-                            2 -> "pillar"
-                            else -> "wall"
-                        }
-                        val radius = when (type) {
-                            "tree" -> 24f
-                            "rocks" -> 20f
-                            "pillar" -> 22f
-                            else -> 25f
-                        }
-                        battleObstacles.add(BattleObstacle(type, ox, oy, radius))
-                    }
-                }
-                2 -> {
-                    // Labyrinth of Decay: Porous maze walls at grid intersections
-                    for (gx in -2000..2000 step 500) {
-                        for (gy in -2000..2000 step 500) {
-                            // Skip some intersections to create larger corridors & openings
-                            val skipHash = kotlin.math.abs(gx * 31 + gy * 17) % 10
-                            if (skipHash < 3) continue
-                            
-                            val ox = gx.toFloat() + (Random.nextFloat() * 100f - 50f)
-                            val oy = gy.toFloat() + (Random.nextFloat() * 100f - 50f)
-                            
-                            val dist = sqrt((ox - playerX) * (ox - playerX) + (oy - playerY) * (oy - playerY))
-                            if (dist < 180f) continue
-                            
-                            val type = if (skipHash % 2 == 0) "wall" else "pillar"
-                            val radius = if (type == "wall") 25f else 22f
-                            battleObstacles.add(BattleObstacle(type, ox, oy, radius))
-                        }
-                    }
-                    // Scatter mossy blighted trees/rocks in open areas
-                    repeat(15) {
-                        var ox: Float
-                        var oy: Float
-                        var dist: Float
-                        var attempts = 0
-                        do {
-                            ox = (Random.nextFloat() * 4400f) - 2200f
-                            oy = (Random.nextFloat() * 4400f) - 2200f
-                            dist = sqrt((ox - playerX) * (ox - playerX) + (oy - playerY) * (oy - playerY))
-                            attempts++
-                        } while ((dist < 180f || isNearExistingObstacle(ox, oy, 100f)) && attempts < 100)
-                        
-                        if (attempts < 100) {
-                            val type = if (Random.nextBoolean()) "tree" else "rocks"
-                            val radius = if (type == "tree") 24f else 20f
-                            battleObstacles.add(BattleObstacle(type, ox, oy, radius))
-                        }
-                    }
-                }
-                3 -> {
-                    // Forgotten Graveyard: Structured cemetery plots
-                    val plots = listOf(
-                        Pair(-1200f, -1200f),
-                        Pair(0f, -1500f),
-                        Pair(1200f, -1200f),
-                        Pair(-1200f, 1200f),
-                        Pair(0f, 1500f),
-                        Pair(1200f, 1200f)
-                    )
-                    
-                    for (plot in plots) {
-                        val cx = plot.first
-                        val cy = plot.second
-                        
-                        // Left perimeter wall segment
-                        for (wy in -120..120 step 60) {
-                            val ox = cx - 200f
-                            val oy = cy + wy
-                            if (sqrt((ox - playerX) * (ox - playerX) + (oy - playerY) * (oy - playerY)) > 150f) {
-                                battleObstacles.add(BattleObstacle("wall", ox, oy, 25f))
+            val px = playerX
+            val py = playerY
+
+            when (theme) {
+                MapTheme.FOREST, MapTheme.DEEP_JUNGLE, MapTheme.SHADOW_FEN -> {
+                    val primaryWall = "wall"
+                    val secondaryWall = "wall_alt"
+
+                    when (levelIdx) {
+                        1 -> {
+                            for (xVal in -2200..2200 step 80) {
+                                val xF = xVal.toFloat()
+                                if (xF >= -350f && xF <= 350f) continue
+                                val yF = sin(xF * 0.005f) * 200f
+                                if (sqrt((xF - px) * (xF - px) + (yF - py) * (yF - py)) > 150f) {
+                                    val type = if (xVal % 320 == 0) "pillar" else primaryWall
+                                    battleObstacles.add(BattleObstacle(type, xF, yF, if (type == "pillar") 22f else 25f))
+                                }
                             }
-                        }
-                        // Right perimeter wall segment
-                        for (wy in -120..120 step 60) {
-                            val ox = cx + 200f
-                            val oy = cy + wy
-                            if (sqrt((ox - playerX) * (ox - playerX) + (oy - playerY) * (oy - playerY)) > 150f) {
-                                battleObstacles.add(BattleObstacle("wall", ox, oy, 25f))
+                            for (yVal in -2200..2200 step 80) {
+                                val yF = yVal.toFloat()
+                                if (yF >= -350f && yF <= 350f) continue
+                                val xF = sin(yF * 0.005f) * 200f
+                                if (sqrt((xF - px) * (xF - px) + (yF - py) * (yF - py)) > 150f) {
+                                    val type = if (yVal % 320 == 0) "pillar" else secondaryWall
+                                    battleObstacles.add(BattleObstacle(type, xF, yF, if (type == "pillar") 22f else 25f))
+                                }
                             }
-                        }
-                        // Top perimeter wall segment (with gate gap)
-                        for (wx in -180..180 step 60) {
-                            if (kotlin.math.abs(wx) < 50) continue
-                            val ox = cx + wx
-                            val oy = cy - 150f
-                            if (sqrt((ox - playerX) * (ox - playerX) + (oy - playerY) * (oy - playerY)) > 150f) {
-                                battleObstacles.add(BattleObstacle("wall", ox, oy, 25f))
-                            }
-                        }
-                        // Bottom perimeter wall segment (with gate gap)
-                        for (wx in -180..180 step 60) {
-                            if (kotlin.math.abs(wx) < 50) continue
-                            val ox = cx + wx
-                            val oy = cy + 150f
-                            if (sqrt((ox - playerX) * (ox - playerX) + (oy - playerY) * (oy - playerY)) > 150f) {
-                                battleObstacles.add(BattleObstacle("wall", ox, oy, 25f))
-                            }
-                        }
-                        
-                        // Inside cemetery plot: tombstones (rocks) and crumbled columns (pillars)
-                        for (gx in listOf(-100f, 100f)) {
-                            for (gy in listOf(-70f, 0f, 70f)) {
-                                val ox = cx + gx + (Random.nextFloat() * 20f - 10f)
-                                val oy = cy + gy + (Random.nextFloat() * 20f - 10f)
-                                if (sqrt((ox - playerX) * (ox - playerX) + (oy - playerY) * (oy - playerY)) > 150f) {
-                                    val type = if (Random.nextFloat() < 0.75f) "rocks" else "pillar"
-                                    val radius = if (type == "rocks") 20f else 22f
-                                    battleObstacles.add(BattleObstacle(type, ox, oy, radius))
+                            repeat(35) {
+                                var ox: Float; var oy: Float; var dist: Float; var attempts = 0
+                                do {
+                                    val quadX = if (Random.nextBoolean()) 1 else -1
+                                    val quadY = if (Random.nextBoolean()) 1 else -1
+                                    ox = quadX * (400f + Random.nextFloat() * 1600f)
+                                    oy = quadY * (400f + Random.nextFloat() * 1600f)
+                                    dist = sqrt((ox - px) * (ox - px) + (oy - py) * (oy - py))
+                                    attempts++
+                                } while ((dist < 220f || isNearExistingObstacle(ox, oy, 130f)) && attempts < 80)
+                                if (attempts < 80) {
+                                    val type = if (Random.nextFloat() < 0.7f) "tree" else "rocks"
+                                    battleObstacles.add(BattleObstacle(type, ox, oy, if (type == "tree") 24f else 20f))
                                 }
                             }
                         }
-                    }
-                    
-                    // Scatter withered dead trees outside cemetery plots
-                    repeat(25) {
-                        var ox: Float
-                        var oy: Float
-                        var dist: Float
-                        var attempts = 0
-                        do {
-                            ox = (Random.nextFloat() * 4400f) - 2200f
-                            oy = (Random.nextFloat() * 4400f) - 2200f
-                            dist = sqrt((ox - playerX) * (ox - playerX) + (oy - playerY) * (oy - playerY))
-                            attempts++
-                        } while ((dist < 180f || isNearExistingObstacle(ox, oy, 150f)) && attempts < 100)
-                        
-                        if (attempts < 100) {
-                            battleObstacles.add(BattleObstacle("tree", ox, oy, 24f))
+                        2 -> {
+                            for (gx in -2000..2000 step 450) {
+                                for (gy in -2000..2000 step 450) {
+                                    if (kotlin.math.abs(gx) < 300 && kotlin.math.abs(gy) < 300) continue
+                                    if (Random.nextFloat() < 0.35f) continue
+                                    val ox = gx.toFloat() + (Random.nextFloat() * 100f - 50f)
+                                    val oy = gy.toFloat() + (Random.nextFloat() * 100f - 50f)
+                                    if (sqrt((ox - px) * (ox - px) + (oy - py) * (oy - py)) > 200f) {
+                                        val type = if (Random.nextFloat() < 0.7f) "tree" else "rocks"
+                                        battleObstacles.add(BattleObstacle(type, ox, oy, if (type == "tree") 24f else 20f))
+                                    }
+                                }
+                            }
+                        }
+                        3 -> {
+                            val centers = listOf(Pair(-1000f, -1000f), Pair(1000f, -1000f), Pair(-1000f, 1000f), Pair(1000f, 1000f))
+                            for (center in centers) {
+                                val cx = center.first
+                                val cy = center.second
+                                for (angleIdx in 0..12) {
+                                    val angle = (angleIdx * 2 * Math.PI / 12).toFloat()
+                                    if (angleIdx == 0 || angleIdx == 6) continue
+                                    val ox = cx + cos(angle) * 220f
+                                    val oy = cy + sin(angle) * 220f
+                                    if (sqrt((ox - px) * (ox - px) + (oy - py) * (oy - py)) > 150f) {
+                                        battleObstacles.add(BattleObstacle("tree", ox, oy, 24f))
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            val cx = px
+                            val cy = py
+                            for (i in 0 until 16) {
+                                if (i % 4 == 0) continue
+                                val angle = (i * 2 * Math.PI / 16).toFloat()
+                                val ox = cx + cos(angle) * 600f
+                                val oy = cy + sin(angle) * 600f
+                                battleObstacles.add(BattleObstacle("tree", ox, oy, 24f))
+                            }
+                            for (i in 0 until 8) {
+                                val angle = (i * 2 * Math.PI / 8).toFloat()
+                                val ox = cx + cos(angle) * 350f
+                                val oy = cy + sin(angle) * 350f
+                                battleObstacles.add(BattleObstacle("pillar", ox, oy, 22f))
+                            }
                         }
                     }
                 }
-                else -> {
-                    // Level 4: The Runic Nexus Arena
-                    val cx = playerX
-                    val cy = playerY
-                    
-                    // 1. Inner circle of 8 void nexus pillars at radius 380f
-                    val numPillars = 8
-                    for (i in 0 until numPillars) {
-                        val angle = (i * 2 * Math.PI / numPillars).toFloat()
-                        val ox = cx + cos(angle) * 380f
-                        val oy = cy + sin(angle) * 380f
-                        battleObstacles.add(BattleObstacle("pillar", ox, oy, 22f))
-                    }
-                    
-                    // 2. Outer circle of 8 wall barriers at radius 650f
-                    val numWalls = 8
-                    for (i in 0 until numWalls) {
-                        if (i % 2 == 1) continue // Gaps for exit pathways
-                        val angle = (i * 2 * Math.PI / numWalls).toFloat()
-                        val ox = cx + cos(angle) * 650f
-                        val oy = cy + sin(angle) * 650f
-                        battleObstacles.add(BattleObstacle("wall", ox, oy, 25f))
-                    }
-                    
-                    // 3. Radiating spoke shield walls from 850f to 1500f (at diagonal angles)
-                    val spokeAngles = listOf(Math.PI / 4, 3 * Math.PI / 4, 5 * Math.PI / 4, 7 * Math.PI / 4)
-                    for (angle in spokeAngles) {
-                        for (dist in listOf(850f, 1050f, 1250f, 1450f)) {
-                            val ox = cx + cos(angle).toFloat() * dist
-                            val oy = cy + sin(angle).toFloat() * dist
-                            battleObstacles.add(BattleObstacle("wall", ox, oy, 25f))
+
+                MapTheme.VOLCANIC, MapTheme.ACID_SWAMP -> {
+                    val lavaWall = "wall"
+                    when (levelIdx) {
+                        1 -> {
+                            for (valIdx in -2200..2200 step 80) {
+                                val vF = valIdx.toFloat()
+                                if (vF >= -350f && vF <= 350f) continue
+                                if (sqrt((vF - px) * (vF - px) + (vF - py) * (vF - py)) > 150f) {
+                                    battleObstacles.add(BattleObstacle(lavaWall, vF, vF, 25f))
+                                }
+                                if (sqrt((vF - px) * (vF - px) + (-vF - py) * (-vF - py)) > 150f) {
+                                    battleObstacles.add(BattleObstacle(lavaWall, vF, -vF, 25f))
+                                }
+                            }
+                            repeat(25) {
+                                var ox: Float; var oy: Float; var dist: Float; var attempts = 0
+                                do {
+                                    ox = (Random.nextFloat() * 4000f) - 2000f
+                                    oy = (Random.nextFloat() * 4000f) - 2000f
+                                    dist = sqrt((ox - px) * (ox - px) + (oy - py) * (oy - py))
+                                    attempts++
+                                } while ((dist < 220f || isNearExistingObstacle(ox, oy, 130f)) && attempts < 80)
+                                if (attempts < 80) {
+                                    battleObstacles.add(BattleObstacle("rocks", ox, oy, 20f))
+                                }
+                            }
+                        }
+                        2 -> {
+                            for (gx in -2000..2000 step 480) {
+                                for (gy in -2000..2000 step 480) {
+                                    if (kotlin.math.abs(gx) < 300 && kotlin.math.abs(gy) < 300) continue
+                                    if (Random.nextFloat() < 0.3f) continue
+                                    val ox = gx.toFloat() + (Random.nextFloat() * 80f - 40f)
+                                    val oy = gy.toFloat() + (Random.nextFloat() * 80f - 40f)
+                                    if (sqrt((ox - px) * (ox - px) + (oy - py) * (oy - py)) > 200f) {
+                                        val type = if (Random.nextFloat() < 0.25f) "pillar" else lavaWall
+                                        battleObstacles.add(BattleObstacle(type, ox, oy, if (type == "pillar") 22f else 25f))
+                                    }
+                                }
+                            }
+                        }
+                        3 -> {
+                            val centers = listOf(Pair(-1100f, -1100f), Pair(1100f, -1100f), Pair(-1100f, 1100f), Pair(1100f, 1100f))
+                            for (center in centers) {
+                                val cx = center.first
+                                val cy = center.second
+                                for (w in -160..160 step 80) {
+                                    if (kotlin.math.abs(w) < 40) continue
+                                    battleObstacles.add(BattleObstacle(lavaWall, cx + w, cy - 160f, 25f))
+                                    battleObstacles.add(BattleObstacle(lavaWall, cx + w, cy + 160f, 25f))
+                                    battleObstacles.add(BattleObstacle(lavaWall, cx - 160f, cy + w, 25f))
+                                    battleObstacles.add(BattleObstacle(lavaWall, cx + 160f, cy + w, 25f))
+                                }
+                            }
+                        }
+                        else -> {
+                            val cx = px
+                            val cy = py
+                            for (i in 0 until 12) {
+                                if (i % 3 == 0) continue
+                                val angle = (i * 2 * Math.PI / 12).toFloat()
+                                val ox = cx + cos(angle) * 580f
+                                val oy = cy + sin(angle) * 580f
+                                battleObstacles.add(BattleObstacle(lavaWall, ox, oy, 25f))
+                            }
+                            for (i in 0 until 6) {
+                                val angle = (i * 2 * Math.PI / 6).toFloat()
+                                val ox = cx + cos(angle) * 320f
+                                val oy = cy + sin(angle) * 320f
+                                battleObstacles.add(BattleObstacle("pillar", ox, oy, 22f))
+                            }
                         }
                     }
-                    
-                    // 4. Scatter void crystals (rocks) and void monoliths (trees) in outer zones
-                    repeat(20) {
-                        var ox: Float
-                        var oy: Float
-                        var dist: Float
-                        var attempts = 0
-                        do {
-                            val r = 800f + Random.nextFloat() * 1400f
-                            val ang = Random.nextFloat() * 2f * Math.PI.toFloat()
-                            ox = cx + cos(ang) * r
-                            oy = cy + sin(ang) * r
-                            dist = sqrt((ox - cx) * (ox - cx) + (oy - cy) * (oy - cy))
-                            attempts++
-                        } while ((dist < 180f || isNearExistingObstacle(ox, oy, 120f)) && attempts < 100)
-                        
-                        if (attempts < 100) {
-                            val type = if (Random.nextBoolean()) "rocks" else "tree"
-                            val radius = if (type == "rocks") 20f else 24f
-                            battleObstacles.add(BattleObstacle(type, ox, oy, radius))
+                }
+
+                MapTheme.ICE_TUNDRA -> {
+                    val iceWall = "wall"
+                    when (levelIdx) {
+                        1 -> {
+                            val centers = listOf(Pair(-1000f, -1000f), Pair(1000f, -1000f), Pair(-1000f, 1000f), Pair(1000f, 1000f))
+                            for (center in centers) {
+                                val cx = center.first
+                                val cy = center.second
+                                for (aIdx in 0 until 8) {
+                                    val angle = (aIdx * 2 * Math.PI / 8).toFloat()
+                                    val ox = cx + cos(angle) * 200f
+                                    val oy = cy + sin(angle) * 200f
+                                    battleObstacles.add(BattleObstacle("rocks", ox, oy, 24f))
+                                }
+                            }
+                            for (i in -1500..1500 step 120) {
+                                val xVal = i.toFloat()
+                                if (kotlin.math.abs(xVal) < 400f) continue
+                                battleObstacles.add(BattleObstacle(iceWall, xVal, 0f, 25f))
+                            }
+                        }
+                        2 -> {
+                            for (gx in -2000..2000 step 500) {
+                                for (gy in -2000..2000 step 500) {
+                                    if (kotlin.math.abs(gx) < 300 && kotlin.math.abs(gy) < 300) continue
+                                    val ox = gx.toFloat() + (Random.nextFloat() * 120f - 60f)
+                                    val oy = gy.toFloat() + (Random.nextFloat() * 120f - 60f)
+                                    val type = if (Random.nextBoolean()) "rocks" else "pillar"
+                                    battleObstacles.add(BattleObstacle(type, ox, oy, if (type == "rocks") 20f else 22f))
+                                }
+                            }
+                        }
+                        3 -> {
+                            val centers = listOf(Pair(-1100f, -1100f), Pair(1100f, -1100f), Pair(-1100f, 1100f), Pair(1100f, 1100f))
+                            for (center in centers) {
+                                val cx = center.first
+                                val cy = center.second
+                                for (wy in -160..160 step 80) {
+                                    battleObstacles.add(BattleObstacle(iceWall, cx - 180f, cy + wy, 25f))
+                                    battleObstacles.add(BattleObstacle(iceWall, cx + 180f, cy + wy, 25f))
+                                }
+                            }
+                        }
+                        else -> {
+                            val cx = px
+                            val cy = py
+                            for (i in 0 until 6) {
+                                val angle = (i * 2 * Math.PI / 6).toFloat()
+                                val ox = cx + cos(angle) * 550f
+                                val oy = cy + sin(angle) * 550f
+                                battleObstacles.add(BattleObstacle(iceWall, ox, oy, 25f))
+                            }
+                            for (i in 0 until 6) {
+                                val angle = ((i + 0.5f) * 2 * Math.PI / 6).toFloat()
+                                val ox = cx + cos(angle) * 300f
+                                val oy = cy + sin(angle) * 300f
+                                battleObstacles.add(BattleObstacle("pillar", ox, oy, 22f))
+                            }
+                        }
+                    }
+                }
+
+                MapTheme.DARK_OBBLI, MapTheme.CASTLE_RUINS, MapTheme.ANCIENT_RUINS -> {
+                    val stoneWall = "wall"
+                    val gatePillar = "pillar"
+                    when (levelIdx) {
+                        1 -> {
+                            for (xVal in -2200..2200 step 75) {
+                                val xF = xVal.toFloat()
+                                if (xF >= -320f && xF <= 320f) continue
+                                if (sqrt((xF - px) * (xF - px) + (0f - py) * (0f - py)) > 130f) {
+                                    battleObstacles.add(BattleObstacle(stoneWall, xF, 0f, 25f))
+                                }
+                            }
+                            for (yVal in -2200..2200 step 75) {
+                                val yF = yVal.toFloat()
+                                if (yF >= -320f && yF <= 320f) continue
+                                if (sqrt((0f - px) * (0f - px) + (yF - py) * (yF - py)) > 130f) {
+                                    battleObstacles.add(BattleObstacle(stoneWall, 0f, yF, 25f))
+                                }
+                            }
+                            for (pos in listOf(-320f, 320f)) {
+                                battleObstacles.add(BattleObstacle(gatePillar, pos, 0f, 22f))
+                                battleObstacles.add(BattleObstacle(gatePillar, 0f, pos, 22f))
+                            }
+                        }
+                        2 -> {
+                            for (gx in -2000..2000 step 400) {
+                                for (gy in -2000..2000 step 400) {
+                                    if (kotlin.math.abs(gx) < 300 && kotlin.math.abs(gy) < 300) continue
+                                    if ((gx / 400) % 2 == 0 && (gy / 400) % 2 == 0) {
+                                        battleObstacles.add(BattleObstacle(stoneWall, gx.toFloat(), gy.toFloat(), 25f))
+                                    }
+                                }
+                            }
+                        }
+                        3 -> {
+                            val centers = listOf(Pair(-1100f, -1100f), Pair(1100f, -1100f), Pair(-1100f, 1100f), Pair(1100f, 1100f))
+                            for (center in centers) {
+                                val cx = center.first
+                                val cy = center.second
+                                for (w in -150..150 step 75) {
+                                    if (kotlin.math.abs(w) < 40) continue
+                                    battleObstacles.add(BattleObstacle(stoneWall, cx + w, cy - 150f, 25f))
+                                    battleObstacles.add(BattleObstacle(stoneWall, cx + w, cy + 150f, 25f))
+                                    battleObstacles.add(BattleObstacle(stoneWall, cx - 150f, cy + w, 25f))
+                                    battleObstacles.add(BattleObstacle(stoneWall, cx + 150f, cy + w, 25f))
+                                }
+                            }
+                        }
+                        else -> {
+                            val cx = px
+                            val cy = py
+                            for (dx in listOf(-450f, 450f)) {
+                                for (dy in -600..600 step 150) {
+                                    battleObstacles.add(BattleObstacle(gatePillar, cx + dx, cy + dy.toFloat(), 22f))
+                                }
+                            }
+                            for (i in 0 until 8) {
+                                if (i % 2 == 1) continue
+                                val angle = (i * 2 * Math.PI / 8).toFloat()
+                                val ox = cx + cos(angle) * 700f
+                                val oy = cy + sin(angle) * 700f
+                                battleObstacles.add(BattleObstacle(stoneWall, ox, oy, 25f))
+                            }
+                        }
+                    }
+                }
+
+                MapTheme.CRYSTAL_PALACE, MapTheme.MEK_LAB -> {
+                    val laserWall = "wall_alt"
+                    val powerCore = "pillar"
+                    when (levelIdx) {
+                        1 -> {
+                            for (xVal in -2200..2200 step 100) {
+                                val xF = xVal.toFloat()
+                                if (xF >= -350f && xF <= 350f) continue
+                                if (xVal % 400 == 0) {
+                                    battleObstacles.add(BattleObstacle(laserWall, xF, 0f, 25f))
+                                }
+                            }
+                            for (yVal in -2200..2200 step 100) {
+                                val yF = yVal.toFloat()
+                                if (yF >= -350f && yF <= 350f) continue
+                                if (yVal % 400 == 0) {
+                                    battleObstacles.add(BattleObstacle(laserWall, 0f, yF, 25f))
+                                }
+                            }
+                        }
+                        2 -> {
+                            for (gx in -2000..2000 step 400) {
+                                for (gy in -2000..2000 step 400) {
+                                    if (kotlin.math.abs(gx) < 300 && kotlin.math.abs(gy) < 300) continue
+                                    if ((gx + gy) % 800 == 0) {
+                                        battleObstacles.add(BattleObstacle(powerCore, gx.toFloat(), gy.toFloat(), 22f))
+                                    }
+                                }
+                            }
+                        }
+                        3 -> {
+                            val centers = listOf(Pair(-1100f, -1100f), Pair(1100f, -1100f), Pair(-1100f, 1100f), Pair(1100f, 1100f))
+                            for (center in centers) {
+                                val cx = center.first
+                                val cy = center.second
+                                for (w in -150..150 step 75) {
+                                    battleObstacles.add(BattleObstacle(laserWall, cx + w, cy - 150f, 25f))
+                                    battleObstacles.add(BattleObstacle(laserWall, cx + w, cy + 150f, 25f))
+                                }
+                                battleObstacles.add(BattleObstacle(powerCore, cx, cy, 22f))
+                            }
+                        }
+                        else -> {
+                            val cx = px
+                            val cy = py
+                            for (i in 0 until 8) {
+                                val angle = (i * 2 * Math.PI / 8).toFloat()
+                                val ox = cx + cos(angle) * 380f
+                                val oy = cy + sin(angle) * 380f
+                                battleObstacles.add(BattleObstacle(powerCore, ox, oy, 22f))
+                            }
+                            for (i in 0 until 12) {
+                                if (i % 3 == 0) continue
+                                val angle = (i * 2 * Math.PI / 12).toFloat()
+                                val ox = cx + cos(angle) * 650f
+                                val oy = cy + sin(angle) * 650f
+                                battleObstacles.add(BattleObstacle(laserWall, ox, oy, 25f))
+                            }
+                        }
+                    }
+                }
+
+                MapTheme.ABYSS_VOID, MapTheme.COSMIC_CORRIDOR -> {
+                    val voidWall = "wall"
+                    val singularityObelisk = "pillar"
+                    when (levelIdx) {
+                        1 -> {
+                            for (i in 0 until 24) {
+                                val angle = (i * Math.PI / 12).toFloat()
+                                val ox = cos(angle) * 1100f
+                                val oy = sin(angle) * 1100f
+                                if (sqrt((ox - px) * (ox - px) + (oy - py) * (oy - py)) > 150f) {
+                                    val type = if (i % 6 == 0) singularityObelisk else voidWall
+                                    battleObstacles.add(BattleObstacle(type, ox, oy, if (type == "pillar") 22f else 25f))
+                                }
+                            }
+                            repeat(20) {
+                                var ox: Float; var oy: Float; var dist: Float; var attempts = 0
+                                do {
+                                    ox = (Random.nextFloat() * 4000f) - 2000f
+                                    oy = (Random.nextFloat() * 4000f) - 2000f
+                                    dist = sqrt((ox - px) * (ox - px) + (oy - py) * (oy - py))
+                                    attempts++
+                                } while ((dist < 220f || isNearExistingObstacle(ox, oy, 130f)) && attempts < 80)
+                                if (attempts < 80) {
+                                    battleObstacles.add(BattleObstacle("rocks", ox, oy, 20f))
+                                }
+                            }
+                        }
+                        2 -> {
+                            for (gx in -2000..2000 step 480) {
+                                for (gy in -2000..2000 step 480) {
+                                    if (kotlin.math.abs(gx) < 300 && kotlin.math.abs(gy) < 300) continue
+                                    if (Random.nextFloat() < 0.25f) continue
+                                    val ox = gx.toFloat() + (Random.nextFloat() * 100f - 50f)
+                                    val oy = gy.toFloat() + (Random.nextFloat() * 100f - 50f)
+                                    if (sqrt((ox - px) * (ox - px) + (oy - py) * (oy - py)) > 200f) {
+                                        val type = if (Random.nextBoolean()) "rocks" else "pillar"
+                                        battleObstacles.add(BattleObstacle(type, ox, oy, if (type == "rocks") 20f else 22f))
+                                    }
+                                }
+                            }
+                        }
+                        3 -> {
+                            val centers = listOf(Pair(-1100f, -1100f), Pair(1100f, -1100f), Pair(-1100f, 1100f), Pair(1100f, 1100f))
+                            for (center in centers) {
+                                val cx = center.first
+                                val cy = center.second
+                                for (a in 0 until 8) {
+                                    if (a == 0 || a == 4) continue
+                                    val ang = (a * 2 * Math.PI / 8).toFloat()
+                                    val ox = cx + cos(ang) * 160f
+                                    val oy = cy + sin(ang) * 160f
+                                    battleObstacles.add(BattleObstacle(voidWall, ox, oy, 25f))
+                                }
+                                battleObstacles.add(BattleObstacle(singularityObelisk, cx, cy, 22f))
+                            }
+                        }
+                        else -> {
+                            val cx = px
+                            val cy = py
+                            for (i in 0 until 10) {
+                                val distVal = 350f + i * 40f
+                                val angle = (i * 0.45f).toFloat()
+                                val ox = cx + cos(angle) * distVal
+                                val oy = cy + sin(angle) * distVal
+                                battleObstacles.add(BattleObstacle(voidWall, ox, oy, 25f))
+                            }
+                            for (i in 0 until 10) {
+                                val distVal = 350f + i * 40f
+                                val angle = (i * 0.45f + Math.PI).toFloat()
+                                val ox = cx + cos(angle) * distVal
+                                val oy = cy + sin(angle) * distVal
+                                battleObstacles.add(BattleObstacle(voidWall, ox, oy, 25f))
+                            }
+                        }
+                    }
+                }
+
+                MapTheme.SUNKEN_LAGOON, MapTheme.CLOUD_SPIRE -> {
+                    val boundaryWall = "wall"
+                    val supportColumn = "pillar"
+                    when (levelIdx) {
+                        1 -> {
+                            for (xVal in -2200..2200 step 80) {
+                                val xF = xVal.toFloat()
+                                if (xF >= -350f && xF <= 350f) continue
+                                if (sqrt((xF - px) * (xF - px) + (150f - py) * (150f - py)) > 130f) {
+                                    battleObstacles.add(BattleObstacle(boundaryWall, xF, 150f, 25f))
+                                }
+                                if (sqrt((xF - px) * (xF - px) + (-150f - py) * (-150f - py)) > 130f) {
+                                    battleObstacles.add(BattleObstacle(boundaryWall, xF, -150f, 25f))
+                                }
+                            }
+                        }
+                        2 -> {
+                            for (gx in -2000..2000 step 480) {
+                                for (gy in -2000..2000 step 480) {
+                                    if (kotlin.math.abs(gx) < 300 && kotlin.math.abs(gy) < 300) continue
+                                    val ox = gx.toFloat() + (Random.nextFloat() * 100f - 50f)
+                                    val oy = gy.toFloat() + (Random.nextFloat() * 100f - 50f)
+                                    if (sqrt((ox - px) * (ox - px) + (oy - py) * (oy - py)) > 200f) {
+                                        val type = if (Random.nextBoolean()) boundaryWall else supportColumn
+                                        battleObstacles.add(BattleObstacle(type, ox, oy, if (type == boundaryWall) 25f else 22f))
+                                    }
+                                }
+                            }
+                        }
+                        3 -> {
+                            val centers = listOf(Pair(-1000f, -1000f), Pair(1000f, -1000f), Pair(-1000f, 1000f), Pair(1000f, 1000f))
+                            for (center in centers) {
+                                val cx = center.first
+                                val cy = center.second
+                                for (i in 0 until 6) {
+                                    val angle = (i * 2 * Math.PI / 6).toFloat()
+                                    val ox = cx + cos(angle) * 150f
+                                    val oy = cy + sin(angle) * 150f
+                                    battleObstacles.add(BattleObstacle(supportColumn, ox, oy, 22f))
+                                }
+                            }
+                        }
+                        else -> {
+                            val cx = px
+                            val cy = py
+                            for (i in 0 until 8) {
+                                val angle = (i * 2 * Math.PI / 8).toFloat()
+                                val ox = cx + cos(angle) * 420f
+                                val oy = cy + sin(angle) * 420f
+                                battleObstacles.add(BattleObstacle(supportColumn, ox, oy, 22f))
+                            }
+                            for (i in 0 until 12) {
+                                if (i % 3 == 0) continue
+                                val angle = (i * 2 * Math.PI / 12).toFloat()
+                                val ox = cx + cos(angle) * 650f
+                                val oy = cy + sin(angle) * 650f
+                                battleObstacles.add(BattleObstacle(boundaryWall, ox, oy, 25f))
+                            }
                         }
                     }
                 }
@@ -1218,7 +1568,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             pStore.equippedGauntlets,
             pStore.equippedBoots,
             pStore.equippedAccessory
-        ).mapNotNull { id -> EquipmentCatalog.items.find { it.id == id } }
+        ).mapNotNull { id -> EquipmentCatalog.findItem(id) }
 
         eqItems.forEach { item ->
             eqMaxHp += item.bonusMaxHp
@@ -1328,6 +1678,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 delay(16) // tick target target ~60 FPS
             }
         }
+
+        triggerLocationBanner(currentRunMapTheme.displayName.uppercase(), "Floor 1 | Let the Expedition Begin")
     }
 
     fun stopGameLoop() {
@@ -1356,1614 +1708,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun nextId() = entityIdCounter++
+    fun nextId() = entityIdCounter++
 
     // --- High-Frequency Physics Calculations & Operations ---
     private fun updatePhysicsAndTicks() {
-        gameTimeTicks++
-        tickTimerCycle += 0.016f
-
-        if (dashCooldownTicks > 0) dashCooldownTicks--
-        if (dashDurationTicks > 0) dashDurationTicks--
-        if (onnelHealCooldownTicks > 0) onnelHealCooldownTicks--
-
-        val pStore = saveState.value ?: SaveState()
-
-        // Sum Equipment Stats
-        var eqMight = 0f
-        var eqArmor = 0f
-        var eqSpeed = 0f
-        var eqRegen = 0f
-        var eqMagnet = 0f
-        var eqGold = 0f
-        var eqLifesteal = 0f
-        var eqCooldown = 0f
-
-        val eqItems = listOf(
-            pStore.equippedWeapon,
-            pStore.equippedArmor,
-            pStore.equippedHeadgear,
-            pStore.equippedGauntlets,
-            pStore.equippedBoots,
-            pStore.equippedAccessory
-        ).mapNotNull { id -> EquipmentCatalog.items.find { it.id == id } }
-
-        eqItems.forEach { item ->
-            eqMight += item.bonusMight
-            eqArmor += item.bonusArmor
-            eqSpeed += item.bonusSpeed
-            eqRegen += item.bonusRegen
-            eqMagnet += item.bonusMagnet
-            eqGold += item.bonusGold
-            eqLifesteal += item.bonusLifesteal
-            eqCooldown += item.bonusCooldown
-        }
-
-        // Retrieve stat multipliers from Roguelike shop & Town upgrades
-        val strengthMultiplier = selectedHero.baseMight * (1f + pStore.statStrength * 0.1f + pStore.townStrengthObeliskLevel * 0.05f + eqMight)
-        val livenessIntelligence = (1f + pStore.statIntelligence * 0.1f) * (1f + (passiveAbilitiesMap["might"] ?: 0) * 0.08f)
-        val armorBonus = selectedHero.baseArmor + (pStore.townGuardTowerLevel * 1f) + eqArmor
-        val agilityMovespeedBonus = pStore.statAgility * 0.02f
-        val speedMult = selectedHero.baseSpeed * (1f + pStore.statMovespeed * 0.05f + agilityMovespeedBonus + eqSpeed)
-        val magnetRange = 100f + (pStore.statDexterity * 20f) + (pStore.townAuraObeliskLevel * 15f) + (if (selectedCompanion == CompanionType.PIXIE) 50f else 0f) + eqMagnet
-        val baseRegen = selectedHero.baseRegen + (pStore.statWisdom * 0.15f) + eqRegen
-        val baseMpRegen = 2f + pStore.statWisdom * 0.5f // MP recovery per second
-
-        // Passive In-Run upgrades modifier application
-        val blessingMight = if (pStore.activeBlessingType == "might" && pStore.activeBlessingRunsLeft > 0) 0.15f else 0f
-        val inRunMightMod = 1f + (passiveAbilitiesMap["might"] ?: 0) * 0.1f + blessingMight
-        val inRunArmorMod = (passiveAbilitiesMap["armor"] ?: 0) * 1.5f
-        val blessingSpeed = if (pStore.activeBlessingType == "speed" && pStore.activeBlessingRunsLeft > 0) 0.15f else 0f
-        val inRunSpeedMod = 1f + (passiveAbilitiesMap["speed"] ?: 0) * 0.08f + blessingSpeed
-        val inRunRegenMod = (passiveAbilitiesMap["regen"] ?: 0) * 0.5f
- 
-        // Apply equipment and Chrono Spire cooldown reductions to haste as well
-        val blessingHaste = if (pStore.activeBlessingType == "haste" && pStore.activeBlessingRunsLeft > 0) 0.15f else 0f
-        val rawHaste = (passiveAbilitiesMap["haste"]?.times(0.06f) ?: 0f) + (pStore.statAttackSpeed * 0.04f) + (pStore.statWisdom * 0.03f) + (pStore.townChronoSpireLevel * 0.02f) + eqCooldown + blessingHaste
-
-        val companionMightBonus = if (selectedCompanion == CompanionType.PANDA) 0.15f else 0f
-        val livenessMight = strengthMultiplier * (inRunMightMod + companionMightBonus)
-        val companionArmorBonus = if (selectedCompanion == CompanionType.GOLEM) 3f else 0f
-        val livenessArmor = armorBonus + inRunArmorMod + companionArmorBonus
-        val livenessSpeed = speedMult * inRunSpeedMod
-        val livenessRegen = baseRegen + inRunRegenMod
-        
-        // Dynamically update max HP and max MP based on equipped items in real-time
-        var currentEqMaxHp = 0f
-        eqItems.forEach { item ->
-            currentEqMaxHp += item.bonusMaxHp
-        }
-        val currentBlessingHpBonus = if (pStore.activeBlessingType == "health" && pStore.activeBlessingRunsLeft > 0) 0.25f else 0f
-        val currentHpMult = 1f + pStore.statHP * 0.1f + currentBlessingHpBonus
-        val targetMaxHp = (selectedHero.baseHp * currentHpMult) + currentEqMaxHp
-        if (playerMaxHp != targetMaxHp) {
-            val ratio = if (playerMaxHp > 0f) playerHp / playerMaxHp else 1.0f
-            playerMaxHp = targetMaxHp
-            playerHp = (playerMaxHp * ratio).coerceIn(1f, playerMaxHp)
-        }
-
-        val targetMaxMp = 50f + pStore.statMp * 15f + (pStore.statWisdom * 15f)
-        if (playerMaxMp != targetMaxMp) {
-            val ratio = if (playerMaxMp > 0f) playerMp / playerMaxMp else 1.0f
-            playerMaxMp = targetMaxMp
-            playerMp = (playerMaxMp * ratio).coerceIn(0f, playerMaxMp)
-        }
-
-        val torment = pStore.portalTormentLevel
-        val tormentDmgMult = when (torment) {
-            1 -> 1.1f
-            2 -> 1.2f
-            3 -> 1.3f
-            4 -> 1.45f
-            5 -> 1.6f
-            else -> 1.0f
-        }
-        val tormentSpeedMult = when (torment) {
-            3 -> 1.1f
-            4 -> 1.15f
-            5 -> 1.2f
-            else -> 1.0f
-        }
-
-        // Shield Refresh check
-        val hasPeriodicShield = eqItems.any { it.specialEffectId == "periodic_shield" }
-        if (hasPeriodicShield && !isShieldActive && gameTimeTicks - lastShieldBreakTick >= 1200L) {
-            isShieldActive = true
-            spawnFlashDamageFloatingText("ðŸ’Ž PROTECTIVE SHIELD LAYER ON!", playerX, playerY - 30f, Color(0xFF00E5FF))
-        }
-
-        // Stardust Trail particles
-        val hasStardustTrail = eqItems.any { it.specialEffectId == "stardust_trail" }
-        if (hasStardustTrail && isMoving && gameTimeTicks % 12 == 0L) {
-            synchronized(particles) {
-                particles.safeAdd(
-                    Particle(
-                        x = playerX + Random.nextFloat() * 20f - 10f,
-                        y = playerY + 15f,
-                        vx = Random.nextFloat() * 1f - 0.5f,
-                        vy = Random.nextFloat() * -1f - 0.5f,
-                        color = Color(0xFFE0F7FA),
-                        size = Random.nextFloat() * 4f + 1.5f
-                    )
-                )
-            }
-        }
-
-        // Flame Trail logic
-        val flameTrailLvl = passiveAbilitiesMap["flame_trail"]
-        if (flameTrailLvl != null && isMoving && gameTimeTicks % 12 == 0L) {
-            val durationMs = 400L + flameTrailLvl * 120L
-            synchronized(groundSpellPools) {
-                groundSpellPools.safeAdd(
-                    GroundSpellPool(
-                        id = nextId(),
-                        x = playerX,
-                        y = playerY + 12f,
-                        radius = 45f + flameTrailLvl * 5f,
-                        damagePerTick = (4f + flameTrailLvl * 2f) * livenessMight,
-                        lifeSpanMs = durationMs,
-                        creationTime = System.currentTimeMillis(),
-                        sourceId = "flame_trail",
-                        color = Color(0xFFFF5722)
-                    )
-                )
-            }
-            synchronized(particles) {
-                repeat(3) {
-                    particles.safeAdd(
-                        Particle(
-                            x = playerX + Random.nextFloat() * 20f - 10f,
-                            y = playerY + 12f,
-                            vx = Random.nextFloat() * 1f - 0.5f,
-                            vy = Random.nextFloat() * -1f - 0.5f,
-                            color = Color(0xFFFF7043),
-                            size = Random.nextFloat() * 3f + 2f
-                        )
-                    )
-                }
-            }
-        }
-
-        // --- Stage Level Logic ---
-        if (!isPaused && !isPlayerDowned) {
-            if (!bossSpawnedForCurrentStage) {
-                runStageTicks++
-                if (runStageTicks >= 2400L) { // 40 seconds survival to spawn boss
-                    if (runStageLevel % 6 == 0) {
-                        bossSpawnedForCurrentStage = true
-                        spawnStageBossEncounter()
-                    } else {
-                        // Survive 40 seconds on non-boss stage to advance!
-                        advanceToNextStageLevel()
-                    }
-                }
-            } else {
-                val hasCurrentBossAlive = synchronized(activeMonsters) {
-                    activeMonsters.any { m -> isBossType(m.monsterType) }
-                }
-                if (!hasCurrentBossAlive && !showPortals) {
-                    playerCoinsCollected += 150
-                    
-                    // Clear active battle fields
-                    synchronized(activeMonsters) { activeMonsters.safeClear() }
-                    synchronized(activeProjectiles) { activeProjectiles.safeClear() }
-                    synchronized(groundSpellPools) { groundSpellPools.safeClear() }
-                    synchronized(particles) { particles.safeClear() }
-                    synchronized(xpGems) { xpGems.safeClear() }
-                    
-                    showPortals = true
-                    isPaused = true // PAUSE GAMEPLAY ON BOSS DEFEAT!
-                    
-                    playSynthSfx("levelup") // announce portal emergence
-                    
-                    spawnFlashDamageFloatingText("✨ BOSS DEFEATED!", playerX, playerY - 45f, Color(0xFFFFD700))
-                    saveActiveRunState()
-                }
-            }
-        }
-
-        // Periodic run auto-saving inside active session (~every 5 seconds)
-        if (gameTimeTicks % 300 == 0L && !isPaused && !isPlayerDowned && runStageLevel > 0) {
-            saveActiveRunState()
-        }
-
-        // Player Self recovery
-        if (gameTimeTicks % 60 == 0L && !isPlayerDowned) {
-            playerHp = minOf(playerHp + livenessRegen + (if (selectedCompanion == CompanionType.PIXIE) 1.25f else 0f), playerMaxHp)
-            playerMp = minOf(playerMp + baseMpRegen, playerMaxMp)
-        }
-
-        // Onnel Auto-Healing Special Skill
-        if (selectedHero == HeroType.ONNEL && !isPlayerDowned && onnelHealCooldownTicks <= 0L) {
-            if (playerHp / playerMaxHp <= 0.25f) {
-                val healAmt = playerMaxHp * 0.25f
-                playerHp = minOf(playerHp + healAmt, playerMaxHp)
-                onnelHealCooldownTicks = 3600L // 1 minute CD
-                spawnFlashDamageFloatingText("ðŸ’š PALADIN HEAL: +${healAmt.toInt()}", playerX, playerY - 35f, Color.Green)
-                synchronized(particles) {
-                    repeat(15) {
-                        particles.safeAdd(
-                            Particle(
-                                x = playerX + Random.nextInt(-20, 20),
-                                y = playerY + Random.nextInt(-20, 20),
-                                vx = Random.nextFloat() * 2f - 1f,
-                                vy = Random.nextFloat() * -3f,
-                                color = Color.Green,
-                                size = 5f
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
-        // 1. Move Hero Player
-        val dashSpeedMult = if (dashDurationTicks > 0L) 2.5f else 1.0f
-        val actualSpeed = (if (isPlayerDowned) livenessSpeed * 0.15f else livenessSpeed) * dashSpeedMult
-        var targetVx = moveJoystickX * actualSpeed
-        var targetVy = moveJoystickY * actualSpeed
-        if (dashDurationTicks > 0L && targetVx == 0f && targetVy == 0f) {
-            val facingMult = if (isFacingLeft) -1f else 1f
-            targetVx = facingMult * actualSpeed
-        }
-        isMoving = targetVx != 0f || targetVy != 0f
-        if (targetVx != 0f) {
-            isFacingLeft = targetVx < 0f
-        }
-
-        // Spawn dash visual trail
-        if (dashDurationTicks > 0L && gameTimeTicks % 3 == 0L) {
-            synchronized(particles) {
-                particles.safeAdd(
-                    Particle(
-                        x = playerX,
-                        y = playerY,
-                        vx = 0f,
-                        vy = 0f,
-                        color = Color(0xFF00E5FF).copy(alpha = 0.5f),
-                        size = 12f,
-                        shrinkSpeed = 0.15f,
-                        alpha = 0.6f,
-                        lifeSec = 0.2f
-                )
-            )
-            }
-        }
-
-        var nextX = playerX + targetVx
-        var nextY = playerY + targetVy
-
-        // Enforce boundary limits
-        nextX = nextX.coerceIn(-2500f, 2500f)
-        nextY = nextY.coerceIn(-2500f, 2500f)
-
-        // Collide against battle map obstacles using our polygon system
-        synchronized(battleObstacles) {
-            battleObstacles.forEach { obs ->
-                val polyKey = when (obs.type) {
-                    "tree" -> "tree"
-                    "rocks" -> "rocks"
-                    "pillar" -> "pillar"
-                    else -> "wall"
-                }
-                val vertices = com.example.ui.StructureCollisionData.polygons[polyKey]
-                if (vertices != null) {
-                    val scale = obs.radius + 12f
-                    if (isPointInPolygonOptimized(nextX, nextY, vertices, obs.x, obs.y, scale)) {
-                        val resolved = getClosestPointOnPolygonOptimized(nextX, nextY, vertices, obs.x, obs.y, scale)
-                        nextX = resolved.x
-                        nextY = resolved.y
-                    }
-                }
-            }
-        }
-        playerX = nextX
-        playerY = nextY
-
-        // Companion tracks player (smooth float trail)
-        // Companion is placed opposite of facing direction with hovering sway
-        val followAngle = if (isFacingLeft) 0.3f else 3.4f
-        val targetCompX = playerX + cos(followAngle) * 45f
-        val targetCompY = playerY + sin(followAngle) * 45f + sin(tickTimerCycle * 5f) * 10f
-
-        // Companion Auto Attacks & Buff Ticks
-        if (gameTimeTicks % 120 == 0L) {
-            when (selectedCompanion) {
-                CompanionType.GRIMMY -> {
-                    // Fire death scythe slash
-                    findClosestEnemy()?.let { enemy ->
-                        val ang = Math.atan2((enemy.y - playerY).toDouble(), (enemy.x - playerX).toDouble()).toFloat()
-                        triggerScytheLaunch(ang, livenessMight)
-                    }
-                }
-                CompanionType.FENIX -> {
-                    // Launch dual ignition burning sparks
-                    val boss = findClosestEnemy()
-                    if (boss != null) {
-                        launchFireballAt(boss.x, boss.y, livenessMight)
-                    }
-                }
-                CompanionType.GOLEM -> {
-                    // Stomp shockwave around player
-                    triggerStompWall(livenessMight)
-                }
-                CompanionType.PIXIE -> {
-                    // Periodic tiny green sparkles
-                    synchronized(particles) {
-                        repeat(3) {
-                            particles.safeAdd(
-                                Particle(
-                                    x = playerX + Random.nextInt(-20, 20),
-                                    y = playerY + Random.nextInt(-20, 20),
-                                    vx = Random.nextFloat() * 2f - 1f,
-                                    vy = Random.nextFloat() * -3f,
-                                    color = Color(0xFF00FFB3),
-                                    size = 4f
-                                )
-                            )
-                        }
-                    }
-                }
-                CompanionType.PANDA -> {
-                    synchronized(particles) {
-                        repeat(3) {
-                            particles.safeAdd(
-                                Particle(
-                                    x = playerX + Random.nextInt(-20, 20),
-                                    y = playerY + Random.nextInt(-20, 20),
-                                    vx = Random.nextFloat() * 2f - 1f,
-                                    vy = Random.nextFloat() * -2f,
-                                    color = Color(0xFF81C784),
-                                    size = 4f
-                                )
-                            )
-                        }
-                    }
-                }
-                CompanionType.DRAGONET -> {
-                    findClosestEnemy()?.let { enemy ->
-                        launchHomingFireballAt(enemy, livenessMight)
-                    }
-                }
-                CompanionType.FROSTY -> {
-                    triggerFreezingPulse()
-                }
-            }
-        }
-
-        // 2. Spawn Monsters (Wave difficulty increments as gameTimeTicks progress)
-        val pMultiplier = if (isCoopMode) {
-            synchronized(coopPlayers) {
-                (1 + coopPlayers.size)
-            }
-        } else 1
-        val baseSpawnRate = maxOf(40L - (gameTimeTicks / 1200L), 12L)
-        val spawnRate = maxOf(baseSpawnRate / pMultiplier, 4L)
-        val maxCap = if (isCoopMode) 140 else 75
-        val curMonstersCount = synchronized(activeMonsters) { activeMonsters.size }
-        if (gameTimeTicks % spawnRate == 0L && curMonstersCount < maxCap) {
-            spawnMonsterWave()
-        }
-
-        // 3. Auto firing hero Active Weapons slots
-        activeAbilitiesList.forEach { ability ->
-            val isMpDepleted = playerMp <= 0f
-            val cdPenalty = if (isMpDepleted) 1.5f else 1.0f
-            val cdReductionMult = 1f - ability.cooldownReduction - rawHaste
-            val baseCool = (getAbilityBaseCooldown(ability.id) * cdReductionMult * cdPenalty).toLong().coerceAtLeast(10L)
-            if (gameTimeTicks % baseCool == 0L) {
-                val elem = getAbilityElement(ability.id)
-                val isPhysicalOrWindOrLightningOrEarth = elem == DamageElement.PHYSICAL || elem == DamageElement.WIND || elem == DamageElement.LIGHTNING || elem == DamageElement.EARTH
-                val abilityMight = if (isPhysicalOrWindOrLightningOrEarth) livenessMight else livenessIntelligence
-                fireActiveAbility(ability, abilityMight)
-            }
-        }
-
-        // --- Dual Melee Attack Passive (Azrin Warrior Special) ---
-        if (selectedHero == HeroType.AZRIN) {
-            val closestMeleeMonster = synchronized(activeMonsters) {
-                activeMonsters.find { m ->
-                    val dx = m.x - playerX
-                    val dy = m.y - playerY
-                    val distSq = dx * dx + dy * dy
-                    distSq < 55f * 55f
-                }
-            }
-            if (closestMeleeMonster != null && gameTimeTicks % 35 == 0L) {
-                // Look up equipped weapon's element
-                val pStore = saveState.value ?: SaveState()
-                val eqWeapon = EquipmentCatalog.items.find { it.id == pStore.equippedWeapon }
-                val damageElement = eqWeapon?.element ?: DamageElement.PHYSICAL
-                
-                val elementMult = DamageSystem.getMultiplier(damageElement, closestMeleeMonster.monsterType.armorType)
-                val baseDamage = (15f + (activeAbilitiesList.find { it.id == "arrow_storm" }?.level?.times(5.5f) ?: 0f)) * livenessMight * 2.5f
-                val meleeDamage = baseDamage * elementMult
-                closestMeleeMonster.currentHp -= meleeDamage
-                
-                val emoji = when (damageElement) {
-                    DamageElement.PHYSICAL -> ""
-                    DamageElement.FIRE -> "ðŸ”¥ "
-                    DamageElement.ICE -> "â„ï¸ "
-                    DamageElement.LIGHTNING -> "âš¡ "
-                    DamageElement.WATER -> "ðŸ’§ "
-                    DamageElement.WIND -> "ðŸŒªï¸ "
-                    DamageElement.EARTH -> "â›°ï¸ "
-                    DamageElement.LIGHT -> "âœ¨ "
-                    DamageElement.DARK -> "ðŸ”® "
-                    DamageElement.POISON -> "ðŸ§ª "
-                }
-                val dmgColor = Color(damageElement.colorHex)
-                
-                spawnFlashDamageFloatingText("ðŸ—¡ï¸ DUAL SLASH! $emoji${meleeDamage.toInt()}", closestMeleeMonster.x, closestMeleeMonster.y - 12f, dmgColor)
-                
-                // Spawn emerald blade slash particles around the player
-                synchronized(particles) {
-                    repeat(8) { i ->
-                        val angle = (i * Math.PI / 4).toFloat()
-                        particles.safeAdd(
-                            Particle(
-                                x = playerX + cos(angle) * 30f,
-                                y = playerY + sin(angle) * 30f,
-                                vx = cos(angle) * 3f,
-                                vy = sin(angle) * 3f,
-                                color = Color(0xFFAEEA00),
-                                size = 4f
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
-        // 4. Update Projectiles
-        synchronized(activeProjectiles) {
-            val projIter = activeProjectiles.iterator()
-            while (projIter.hasNext()) {
-                val proj = projIter.next()
-                if (proj.isHoming) {
-                    val target = synchronized(activeMonsters) {
-                        activeMonsters.minByOrNull { m ->
-                            val dx = m.x - proj.x
-                            val dy = m.y - proj.y
-                            dx * dx + dy * dy
-                        }
-                    }
-                    if (target != null) {
-                        val tdx = target.x - proj.x
-                        val tdy = target.y - proj.y
-                        val tdistSq = tdx * tdx + tdy * tdy
-                        if (tdistSq > 0.01f) {
-                            val tdist = sqrt(tdistSq)
-                            val speed = sqrt(proj.vx * proj.vx + proj.vy * proj.vy).coerceAtLeast(5f)
-                            val targetVx = (tdx / tdist) * speed
-                            val targetVy = (tdy / tdist) * speed
-                            proj.vx = proj.vx * 0.88f + targetVx * 0.12f
-                            proj.vy = proj.vy * 0.88f + targetVy * 0.12f
-                        }
-                    }
-                }
-                proj.x += proj.vx
-                proj.y += proj.vy
-                proj.ageSec += 0.016f
-
-                var remove = proj.ageSec >= proj.lifeSpanSec
-
-                // Check collision with monsters (optimized square distance)
-                val colMonsters = synchronized(activeMonsters) {
-                    activeMonsters.filter { m ->
-                        val dx = m.x - proj.x
-                        val dy = m.y - proj.y
-                        val distSq = dx * dx + dy * dy
-                        val sumR = proj.radius + m.monsterType.size
-                        distSq < sumR * sumR
-                    }
-                }
-
-                for (m in colMonsters) {
-                    if (!proj.didHitIds.contains(m.id)) {
-                        val elementMult = DamageSystem.getMultiplier(proj.damageElement, m.monsterType.armorType)
-                        val finalProjDmg = proj.damage * elementMult
-                        m.currentHp -= finalProjDmg
-                        
-                        val emoji = when (proj.damageElement) {
-                            DamageElement.PHYSICAL -> ""
-                            DamageElement.FIRE -> "ðŸ”¥ "
-                            DamageElement.ICE -> "â„ï¸ "
-                            DamageElement.LIGHTNING -> "âš¡ "
-                            DamageElement.WATER -> "ðŸ’§ "
-                            DamageElement.WIND -> "ðŸŒªï¸ "
-                            DamageElement.EARTH -> "â›°ï¸ "
-                            DamageElement.LIGHT -> "âœ¨ "
-                            DamageElement.DARK -> "ðŸ”® "
-                            DamageElement.POISON -> "ðŸ§ª "
-                        }
-                        val dmgColor = Color(proj.damageElement.colorHex)
-                        spawnFlashDamageFloatingText("$emoji${finalProjDmg.toInt()}", m.x, m.y - 10f, dmgColor)
-
-                        // Spawn impact sparks
-                        val impactColor = when (proj.sourceAbilityId) {
-                            "arrow_storm" -> Color(0xFFAEEA00) // Emerald/Nature green
-                            "flame_ring" -> Color(0xFFFF4081) // Hot Pink/Fire
-                            "holy_cross" -> Color(0xFFFFD700) // Golden/Holy
-                            "sun_ray" -> Color(0xFFFFEB3B) // Yellow/Sun
-                            "meteor_strike" -> Color(0xFFFF3D00) // Deep red/lava
-                            else -> Color.White
-                        }
-                        synchronized(particles) {
-                            repeat(5) {
-                                particles.safeAdd(
-                                    Particle(
-                                        x = m.x,
-                                        y = m.y,
-                                        vx = Random.nextFloat() * 4f - 2f,
-                                        vy = Random.nextFloat() * 4f - 2f,
-                                        color = impactColor,
-                                        size = 2f + Random.nextFloat() * 3f,
-                                        lifeSec = 0.25f + Random.nextFloat() * 0.15f
-                                    )
-                                )
-                            }
-                        }
-
-                        // Play element-specific impact sound with 60ms throttle
-                        val sfxName = when (proj.sourceAbilityId) {
-                            "arrow_storm" -> "hit_arrow"
-                            "flame_ring" -> "hit_fire"
-                            "holy_cross" -> "hit_holy"
-                            "sun_ray" -> "hit_zap"
-                            "meteor_strike" -> "meteor"
-                            else -> "hit_default"
-                        }
-                        playSynthSfxThrottled(sfxName)
-
-                        // Knockback enemy if active
-                        val kb = proj.knockback + (passiveAbilitiesMap["overforce"]?.times(4f) ?: 0f)
-                        if (kb > 0f) {
-                            val dx = m.x - playerX
-                            val dy = m.y - playerY
-                            val sumSq = dx * dx + dy * dy
-                            if (sumSq > 0.01f) {
-                                val sum = sqrt(sumSq)
-                                m.x += (dx / sum) * kb
-                                m.y += (dy / sum) * kb
-                            }
-                        }
-
-                        // Vampiric Siphon check
-                        if (proj.vampiricHealChance > 0f || (passiveAbilitiesMap["siphon"]?.times(0.04f) ?: 0f) > 0f) {
-                            val chance = proj.vampiricHealChance + (passiveAbilitiesMap["siphon"]?.times(0.04f) ?: 0f)
-                            if (Random.nextFloat() < chance) {
-                                playerHp = minOf(playerHp + 2f, playerMaxHp)
-                                spawnFlashDamageFloatingText("+2hp", playerX, playerY - 15f, Color.Green)
-                            }
-                        }
-
-                        // Ignite passive
-                        if (passiveAbilitiesMap["ignite"] != null) {
-                            m.tintColor = Color(0xFFFF5722)
-                            m.currentHp -= (passiveAbilitiesMap["ignite"] ?: 0) * 1.5f
-                        }
-
-                        // Add hit
-                        proj.didHitIds = proj.didHitIds + m.id
-                        if (!proj.penetrates) {
-                            remove = true
-                        }
-                    }
-                }
-
-                if (remove) {
-                    when (proj.sourceAbilityId) {
-                        "meteor_strike" -> {
-                            val radiusSplash = proj.radius * 2.5f
-                            synchronized(activeMonsters) {
-                                activeMonsters.forEach { m ->
-                                    val dx = m.x - proj.x
-                                    val dy = m.y - proj.y
-                                    if (dx * dx + dy * dy < radiusSplash * radiusSplash) {
-                                        val multiplier = DamageSystem.getMultiplier(proj.damageElement, m.monsterType.armorType)
-                                        val dmg = proj.damage * 0.9f * multiplier
-                                        m.currentHp -= dmg
-                                        spawnFlashDamageFloatingText("ðŸ”¥ ${dmg.toInt()}", m.x, m.y - 12f, Color(0xFFFF5722))
-                                    }
-                                }
-                            }
-                            // Create fire crater pool
-                            synchronized(groundSpellPools) {
-                                groundSpellPools.safeAdd(
-                                    GroundSpellPool(
-                                        id = nextId(),
-                                        x = proj.x,
-                                        y = proj.y,
-                                        radius = radiusSplash,
-                                        damagePerTick = proj.damage * 0.25f,
-                                        lifeSpanMs = 800L,
-                                        creationTime = System.currentTimeMillis(),
-                                        sourceId = "meteor_blast_pool",
-                                        color = Color(0xFFFF3D00)
-                                    )
-                                )
-                            }
-                            // Massive radial explosion ring + smoke (35 particles)
-                            val count = 35
-                            synchronized(particles) {
-                                for (i in 0 until count) {
-                                    val angle = (i * 2 * Math.PI / count).toFloat()
-                                    val speed = 1.5f + Random.nextFloat() * 6f
-                                    val color = when(Random.nextInt(4)) {
-                                        0 -> Color.White
-                                        1 -> Color(0xFFFFEB3B)
-                                        2 -> Color(0xFFFF9800)
-                                        else -> Color(0xFFFF3D00)
-                                    }
-                                    particles.safeAdd(
-                                        Particle(
-                                            x = proj.x,
-                                            y = proj.y,
-                                            vx = cos(angle) * speed,
-                                            vy = sin(angle) * speed,
-                                            color = color,
-                                            size = 6f + Random.nextFloat() * 6f,
-                                            lifeSec = 0.6f + Random.nextFloat() * 0.4f
-                                        )
-                                    )
-                                }
-                                repeat(10) {
-                                    // Dark gray smoke drifting
-                                    particles.safeAdd(
-                                        Particle(
-                                            x = proj.x + Random.nextFloat() * 20f - 10f,
-                                            y = proj.y + Random.nextFloat() * 20f - 10f,
-                                            vx = Random.nextFloat() * 1.5f - 0.75f,
-                                            vy = -Random.nextFloat() * 1.5f,
-                                            color = Color(0xFF4E342E),
-                                            size = 6f,
-                                            lifeSec = 0.6f
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        "ice_boom" -> {
-                            val radiusSplash = proj.radius * 2.2f
-                            val slowDurationTicks = 120L // 2 seconds slow
-                            synchronized(activeMonsters) {
-                                activeMonsters.forEach { m ->
-                                    val dx = m.x - proj.x
-                                    val dy = m.y - proj.y
-                                    if (dx * dx + dy * dy < radiusSplash * radiusSplash) {
-                                        val multiplier = DamageSystem.getMultiplier(proj.damageElement, m.monsterType.armorType)
-                                        val dmg = proj.damage * multiplier
-                                        m.currentHp -= dmg
-                                        m.statusCooldown = gameTimeTicks + slowDurationTicks
-                                        spawnFlashDamageFloatingText("â„ï¸ ${dmg.toInt()}", m.x, m.y - 12f, Color(0xFF80DEEA))
-                                    }
-                                }
-                            }
-                            // Spawn blue shards particles
-                            synchronized(particles) {
-                                repeat(15) {
-                                    val angle = Random.nextFloat() * 2f * Math.PI.toFloat()
-                                    val speed = 1f + Random.nextFloat() * 3f
-                                    particles.safeAdd(
-                                        Particle(
-                                            x = proj.x,
-                                            y = proj.y,
-                                            vx = cos(angle) * speed,
-                                            vy = sin(angle) * speed,
-                                            color = Color(0xFF80DEEA),
-                                            size = 3f + Random.nextFloat() * 2f,
-                                            lifeSec = 0.4f + Random.nextFloat() * 0.2f
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        "flame_ring" -> {
-                            // Expanding circular fire explosion ring
-                            val count = 12
-                            synchronized(particles) {
-                                for (i in 0 until count) {
-                                    val angle = (i * 2 * Math.PI / count).toFloat()
-                                    val speed = 3.0f + Random.nextFloat() * 1.5f
-                                    particles.safeAdd(
-                                        Particle(
-                                            x = proj.x,
-                                            y = proj.y,
-                                            vx = cos(angle) * speed,
-                                            vy = sin(angle) * speed,
-                                            color = if (Random.nextBoolean()) Color(0xFFFF4081) else Color(0xFFFF5722),
-                                            size = 3.5f + Random.nextFloat() * 2f,
-                                            lifeSec = 0.35f + Random.nextFloat() * 0.15f
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        "arrow_storm" -> {
-                            // Directional splinter spray in flight direction
-                            val angleRad = kotlin.math.atan2(proj.vy, proj.vx)
-                            synchronized(particles) {
-                                repeat(8) {
-                                    val sprayAngle = angleRad + (Random.nextFloat() * 0.6f - 0.3f)
-                                    val speed = 4f + Random.nextFloat() * 3f
-                                    particles.safeAdd(
-                                        Particle(
-                                            x = proj.x,
-                                            y = proj.y,
-                                            vx = cos(sprayAngle) * speed,
-                                            vy = sin(sprayAngle) * speed,
-                                            color = Color(0xFFAEEA00),
-                                            size = 2.5f + Random.nextFloat() * 1.5f,
-                                            lifeSec = 0.25f + Random.nextFloat() * 0.1f
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        "holy_cross" -> {
-                            // Holy cardinal/ordinal star-burst crosses
-                            val count = 8
-                            synchronized(particles) {
-                                for (i in 0 until count) {
-                                    val angle = (i * Math.PI / 4).toFloat()
-                                    val speed = 2.5f + Random.nextFloat() * 1f
-                                    particles.safeAdd(
-                                        Particle(
-                                            x = proj.x,
-                                            y = proj.y,
-                                            vx = cos(angle) * speed,
-                                            vy = sin(angle) * speed,
-                                            color = Color(0xFFFFD700),
-                                            size = 3f + Random.nextFloat() * 1f,
-                                            lifeSec = 0.3f + Random.nextFloat() * 0.15f
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        "sun_ray" -> {
-                            // High vertical solar sparks flares
-                            synchronized(particles) {
-                                repeat(12) {
-                                    particles.safeAdd(
-                                        Particle(
-                                            x = proj.x + Random.nextFloat() * 16f - 8f,
-                                            y = proj.y + Random.nextFloat() * 24f - 12f,
-                                            vx = Random.nextFloat() * 1f - 0.5f,
-                                            vy = -Random.nextFloat() * 4f - 1f, // shooting upwards
-                                            color = Color(0xFFFFEB3B),
-                                            size = 4f,
-                                            lifeSec = 0.4f
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        "golem_slam" -> {
-                            // Earth debris particles flying around
-                            synchronized(particles) {
-                                repeat(10) {
-                                    particles.safeAdd(
-                                        Particle(
-                                            x = proj.x,
-                                            y = proj.y,
-                                            vx = Random.nextFloat() * 5f - 2.5f,
-                                            vy = Random.nextFloat() * 3f - 4f,
-                                            color = Color(0xFF8D6E63),
-                                            size = 3.5f + Random.nextFloat() * 2.5f,
-                                            lifeSec = 0.35f + Random.nextFloat() * 0.15f
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        "grimmy_scythe" -> {
-                            // Dark purple slash clouds
-                            synchronized(particles) {
-                                repeat(8) {
-                                    particles.safeAdd(
-                                        Particle(
-                                            x = proj.x,
-                                            y = proj.y,
-                                            vx = Random.nextFloat() * 3f - 1.5f,
-                                            vy = Random.nextFloat() * 3f - 1.5f,
-                                            color = Color(0xFF6A1B9A),
-                                            size = 4f,
-                                            lifeSec = 0.3f
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                        else -> {
-                            // Default shatter ring particles
-                            synchronized(particles) {
-                                repeat(6) {
-                                    particles.safeAdd(
-                                        Particle(
-                                            x = proj.x,
-                                            y = proj.y,
-                                            vx = Random.nextFloat() * 4f - 2f,
-                                            vy = Random.nextFloat() * 4f - 2f,
-                                            color = Color(0x90AEEA00),
-                                            size = 3.5f,
-                                            lifeSec = 0.3f
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    projIter.remove()
-                }
-            }
-        }
-
-        // 5. Update ground pools (Damage over time pools)
-        synchronized(groundSpellPools) {
-            val poolsIter = groundSpellPools.iterator()
-            while (poolsIter.hasNext()) {
-                val pool = poolsIter.next()
-                val age = System.currentTimeMillis() - pool.creationTime
-                if (age >= pool.lifeSpanMs) {
-                    poolsIter.remove()
-                    continue
-                }
-
-                // Deal ticks
-                val now = System.currentTimeMillis()
-                if (now - pool.lastTickTime >= pool.tickIntervalMs) {
-                    pool.lastTickTime = now
-                    synchronized(activeMonsters) {
-                        activeMonsters.forEach { m ->
-                            val dx = m.x - pool.x
-                            val dy = m.y - pool.y
-                            val distSq = dx * dx + dy * dy
-                            if (distSq < pool.radius * pool.radius) {
-                                val multiplier = DamageSystem.getMultiplier(pool.damageElement, m.monsterType.armorType)
-                                val finalDmg = pool.damagePerTick * multiplier
-                                m.currentHp -= finalDmg
-                                
-                                val emoji = when (pool.damageElement) {
-                                    DamageElement.PHYSICAL -> ""
-                                    DamageElement.FIRE -> "ðŸ”¥ "
-                                    DamageElement.ICE -> "â„ï¸ "
-                                    DamageElement.LIGHTNING -> "âš¡ "
-                                    DamageElement.WATER -> "ðŸ’§ "
-                                    DamageElement.WIND -> "ðŸŒªï¸ "
-                                    DamageElement.EARTH -> "â›°ï¸ "
-                                    DamageElement.LIGHT -> "âœ¨ "
-                                    DamageElement.DARK -> "ðŸ”® "
-                                    DamageElement.POISON -> "ðŸ§ª "
-                                }
-                                spawnFlashDamageFloatingText("$emoji${finalDmg.toInt()}", m.x, m.y - 8f, pool.color)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 6. Update Monsters Physics
-        synchronized(activeMonsters) {
-            val monsterIter = activeMonsters.iterator()
-            while (monsterIter.hasNext()) {
-                val m = monsterIter.next()
-
-                if (m.currentHp <= 0f) {
-                    // Drop Experience gems or gold coins
-                    val isCoin = Random.nextFloat() < 0.22f // 22% coin chance
-                    synchronized(xpGems) {
-                        xpGems.safeAdd(
-                            XpGem(
-                                id = nextId(),
-                                x = m.x,
-                                y = m.y,
-                                xpValue = m.monsterType.xpReward,
-                                isGold = isCoin
-                            )
-                        )
-                    }
-
-                    // Particles & Kills accounting
-                    scorekills++
-                    synchronized(particles) {
-                        repeat(8) {
-                            particles.safeAdd(
-                                Particle(
-                                    x = m.x,
-                                    y = m.y,
-                                    vx = Random.nextFloat() * 6f - 3f,
-                                    vy = Random.nextFloat() * 6f - 3f,
-                                    color = m.monsterType.color,
-                                    size = 5f
-                                )
-                            )
-                        }
-                    }
-
-                    // Elite boss victory no longer teleports back to Town immediately.
-                    // Instead, portals Blue and Red will spawn.
-                    if (isBossType(m.monsterType)) {
-                        lastBossDeathX = m.x
-                        lastBossDeathY = m.y
-                    }
-
-                    monsterIter.remove()
-                    continue
-                }
-
-                var closestPeer: CoopPlayer? = null
-
-                if (m.statusCooldown > gameTimeTicks) {
-                    var pullX = 0f
-                    var pullY = 0f
-                    synchronized(groundSpellPools) {
-                        groundSpellPools.forEach { pool ->
-                            if (pool.sourceId == "void_rift") {
-                                val pdx = pool.x - m.x
-                                val pdy = pool.y - m.y
-                                val pdistSq = pdx * pdx + pdy * pdy
-                                val poolRadSq = pool.radius * pool.radius
-                                if (pdistSq < poolRadSq) {
-                                    val pdist = sqrt(pdistSq)
-                                    val strength = 1.6f * (1f - pdist / pool.radius)
-                                    if (pdist > 2f) {
-                                        pullX += (pdx / pdist) * strength
-                                        pullY += (pdy / pdist) * strength
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    m.x += pullX
-                    m.y += pullY
-                    if (gameTimeTicks % 30 == 0L) {
-                        synchronized(particles) {
-                            particles.safeAdd(Particle(m.x, m.y, 0f, -0.6f, Color(0xFFE0F7FA), 3f))
-                        }
-                    }
-                    
-                    // Keep evaluating overlay touches but skip normal tracking
-                    val dx = playerX - m.x
-                    val dy = playerY - m.y
-                    val distSq = dx * dx + dy * dy
-                    var closestDistanceSq = distSq
-                    if (isCoopMode) {
-                        synchronized(coopPlayers) {
-                            coopPlayers.forEach { peer ->
-                                if (!peer.isDowned) {
-                                    val pdx = peer.x - m.x
-                                    val pdy = peer.y - m.y
-                                    val pdistSq = pdx * pdx + pdy * pdy
-                                    if (pdistSq < closestDistanceSq) {
-                                        closestDistanceSq = pdistSq
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    // Move towards nearest target (either player or live teammate peer)
-                    val dx = playerX - m.x
-                    val dy = playerY - m.y
-                    val distSq = dx * dx + dy * dy
-
-                    var targetX = playerX
-                    var targetY = playerY
-                    var targetIsPlayer = true
-                    var closestDistanceSq = distSq
-                    closestPeer = null
-
-                    if (isCoopMode) {
-                        synchronized(coopPlayers) {
-                            coopPlayers.forEach { peer ->
-                                if (!peer.isDowned) {
-                                    val pdx = peer.x - m.x
-                                    val pdy = peer.y - m.y
-                                    val pdistSq = pdx * pdx + pdy * pdy
-                                    if (pdistSq < closestDistanceSq) {
-                                        closestDistanceSq = pdistSq
-                                        targetX = peer.x
-                                        targetY = peer.y
-                                        targetIsPlayer = false
-                                        closestPeer = peer
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    var pullX = 0f
-                    var pullY = 0f
-                    synchronized(groundSpellPools) {
-                        groundSpellPools.forEach { pool ->
-                            if (pool.sourceId == "void_rift") {
-                                val pdx = pool.x - m.x
-                                val pdy = pool.y - m.y
-                                val pdistSq = pdx * pdx + pdy * pdy
-                                val poolRadSq = pool.radius * pool.radius
-                                if (pdistSq < poolRadSq) {
-                                    val pdist = sqrt(pdistSq)
-                                    val strength = 1.6f * (1f - pdist / pool.radius)
-                                    if (pdist > 2f) {
-                                        pullX += (pdx / pdist) * strength
-                                        pullY += (pdy / pdist) * strength
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    var speedMultiplier = 1.0f
-                    var customBehaviorHandled = false
-
-                    when (m.monsterType) {
-                        MonsterType.GRAND_SKELETON -> {
-                            val cycleTick = gameTimeTicks % 240
-                            if (cycleTick in 0..30) {
-                                speedMultiplier = 3.0f
-                                if (gameTimeTicks % 5 == 0L) {
-                                    synchronized(particles) {
-                                        particles.safeAdd(
-                                            Particle(
-                                                x = m.x,
-                                                y = m.y,
-                                                vx = 0f,
-                                                vy = 0f,
-                                                color = Color(0xFFE040FB).copy(alpha = 0.5f),
-                                                size = 14f,
-                                                lifeSec = 0.3f
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        MonsterType.ANCIENT_BEETLE -> {
-                            val cycleTick = gameTimeTicks % 300
-                            if (cycleTick in 0..40) {
-                                customBehaviorHandled = true
-                                if (cycleTick == 0L) {
-                                    m.lastShotTime = targetX.toLong()
-                                    m.animFrame = targetY.toInt()
-                                }
-                                val savedTargetX = m.lastShotTime.toFloat()
-                                val savedTargetY = m.animFrame.toFloat()
-                                val sdx = savedTargetX - m.x
-                                val sdy = savedTargetY - m.y
-                                val sdistSq = sdx * sdx + sdy * sdy
-                                if (sdistSq > 2f * 2f) {
-                                    val sdist = sqrt(sdistSq)
-                                    m.x += (sdx / sdist) * 5f
-                                    m.y += (sdy / sdist) * 5f
-                                }
-                                m.tintColor = Color(0xFFC2185B)
-                                if (cycleTick == 40L) {
-                                    synchronized(groundSpellPools) {
-                                        groundSpellPools.safeAdd(
-                                            GroundSpellPool(
-                                                id = nextId(),
-                                                x = m.x,
-                                                y = m.y,
-                                                radius = 120f,
-                                                damagePerTick = 15f,
-                                                lifeSpanMs = 2000L,
-                                                creationTime = System.currentTimeMillis(),
-                                                sourceId = "golem_slam",
-                                                color = Color(0xFFFF5722)
-                                            )
-                                        )
-                                    }
-                                    playSynthSfx("meteor")
-                                }
-                            } else {
-                                m.tintColor = m.monsterType.color
-                            }
-                        }
-                        MonsterType.COMMANDO_WOLF -> {
-                            val cycleTick = gameTimeTicks % 180
-                            if (cycleTick == 0L) {
-                                customBehaviorHandled = true
-                                val teleAngle = Random.nextFloat() * 2f * Math.PI.toFloat()
-                                m.x = targetX + cos(teleAngle) * 70f
-                                m.y = targetY + sin(teleAngle) * 70f
-                                synchronized(particles) {
-                                    repeat(10) {
-                                        particles.safeAdd(
-                                            Particle(
-                                                x = m.x,
-                                                y = m.y,
-                                                vx = Random.nextFloat() * 2f - 1f,
-                                                vy = Random.nextFloat() * 2f - 1f,
-                                                color = Color.DarkGray,
-                                                size = 6f
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        MonsterType.DEATH_KNIGHT -> {
-                            val cycleTick = gameTimeTicks % 120
-                            if (cycleTick == 0L) {
-                                val angles = listOf(0f, 90f, 180f, 270f)
-                                angles.forEach { angleDeg ->
-                                    val ang = Math.toRadians(angleDeg.toDouble()).toFloat()
-                                    synchronized(activeProjectiles) {
-                                        activeProjectiles.safeAdd(
-                                            ActiveProjectile(
-                                                id = nextId(),
-                                                originX = m.x,
-                                                originY = m.y,
-                                                x = m.x,
-                                                y = m.y,
-                                                vx = cos(ang) * 4.5f,
-                                                vy = sin(ang) * 4.5f,
-                                                lifeSpanSec = 3.0f,
-                                                damage = 12f,
-                                                radius = 12f,
-                                                penetrates = true,
-                                                isHoming = false,
-                                                sourceAbilityId = "grimmy_scythe",
-                                                vampiricHealChance = 0f,
-                                                knockback = 0f,
-                                                graphicType = 1,
-                                                damageElement = DamageElement.DARK
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        MonsterType.VILE_SAGE -> {
-                            val cycleTick = gameTimeTicks % 240
-                            if (cycleTick == 0L) {
-                                customBehaviorHandled = true
-                                val teleAngle = Random.nextFloat() * 2f * Math.PI.toFloat()
-                                m.x = targetX + cos(teleAngle) * 160f
-                                m.y = targetY + sin(teleAngle) * 160f
-                                for (i in 0 until 6) {
-                                    val ang = (i * 2 * Math.PI / 6).toFloat()
-                                    synchronized(activeProjectiles) {
-                                        activeProjectiles.safeAdd(
-                                            ActiveProjectile(
-                                                id = nextId(),
-                                                originX = m.x,
-                                                originY = m.y,
-                                                x = m.x,
-                                                y = m.y,
-                                                vx = cos(ang) * 5f,
-                                                vy = sin(ang) * 5f,
-                                                lifeSpanSec = 2.5f,
-                                                damage = 15f,
-                                                radius = 15f,
-                                                penetrates = false,
-                                                isHoming = false,
-                                                sourceAbilityId = "flame_ring",
-                                                vampiricHealChance = 0f,
-                                                knockback = 0f,
-                                                graphicType = 1,
-                                                damageElement = DamageElement.FIRE
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        else -> {}
-                    }
-
-                    val closestDistance = sqrt(closestDistanceSq)
-                    if (closestDistance > 0.1f) {
-                        m.x += ((targetX - m.x) / closestDistance) * (m.monsterType.baseSpeed * tormentSpeedMult * speedMultiplier) + pullX
-                        m.y += ((targetY - m.y) / closestDistance) * (m.monsterType.baseSpeed * tormentSpeedMult * speedMultiplier) + pullY
-                    } else {
-                        m.x += pullX
-                        m.y += pullY
-                    }
-                }
-
-                // Deal damage to target on overlap contacts
-                val dx = playerX - m.x
-                val dy = playerY - m.y
-                val distSq = dx * dx + dy * dy
-                var closestDistanceSq = distSq
-                var targetIsPlayer = true
-                if (isCoopMode) {
-                    synchronized(coopPlayers) {
-                        coopPlayers.forEach { peer ->
-                            if (!peer.isDowned) {
-                                val pdx = peer.x - m.x
-                                val pdy = peer.y - m.y
-                                val pdistSq = pdx * pdx + pdy * pdy
-                                if (pdistSq < closestDistanceSq) {
-                                    closestDistanceSq = pdistSq
-                                    targetIsPlayer = false
-                                }
-                            }
-                        }
-                    }
-                }
-
-                val sizeLimit = m.monsterType.size + 14f
-                if (closestDistanceSq < sizeLimit * sizeLimit) {
-                    if (gameTimeTicks % 25 == 0L) {
-                        if (targetIsPlayer) {
-                            if (!isPlayerDowned) {
-                                if (dashDurationTicks > 0L) {
-                                    continue
-                                }
-                                if (isShieldActive) {
-                                    isShieldActive = false
-                                    lastShieldBreakTick = gameTimeTicks
-                                    spawnFlashDamageFloatingText("🔰 SHIELD BLOCK!", playerX, playerY - 30f, Color(0xFF00E5FF))
-                                } else {
-                                    val evasionChance = (pStore.statLuck * 0.04f + pStore.statAgility * 0.01f).coerceIn(0f, 0.25f)
-                                    if (Random.nextFloat() < evasionChance) {
-                                        spawnFlashDamageFloatingText("💨 EVADED!", playerX, playerY - 25f, Color(0xFF00FFCC))
-                                        playSynthSfx("player_dodge")
-                                    } else {
-                                        val baseDmg = m.monsterType.damage * tormentDmgMult
-                                        val actualDmg = maxOf(baseDmg - livenessArmor, 1f)
-                                        playerHp -= actualDmg
-                                        playSynthSfx("player_hit")
-                                        spawnFlashDamageFloatingText("-" + actualDmg.toInt().toString(), playerX + Random.nextInt(-10, 10), playerY - 14f, Color.Red)
-                                        
-                                        val iceArmorLvl = passiveAbilitiesMap["ice_armor"]
-                                        if (iceArmorLvl != null) {
-                                            val slowTicks = 12L + iceArmorLvl * 10L
-                                            m.statusCooldown = gameTimeTicks + slowTicks
-                                            spawnFlashDamageFloatingText("â„ï¸ ICE ARMOR SLOW!", m.x, m.y - 12f, Color(0xFF00E5FF))
-                                        }
-                                        
-                                        synchronized(particles) {
-                                            repeat(3) {
-                                                particles.safeAdd(
-                                                    Particle(
-                                                        x = playerX,
-                                                        y = playerY,
-                                                        vx = Random.nextFloat() * 4f - 2f,
-                                                        vy = Random.nextFloat() * 2f - 4f,
-                                                        color = Color.Red,
-                                                        size = 3f
-                                                    )
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    if (playerHp <= 0f) {
-                                        val hasRevivalCharge = eqItems.any { it.specialEffectId == "revival_charge" }
-                                        if (hasRevivalCharge && !isReviveChargedUsedInRun) {
-                                            isReviveChargedUsedInRun = true
-                                            playerHp = playerMaxHp * 0.5f
-                                            spawnFlashDamageFloatingText("â¤ï¸ UNDYING REVIVAL!", playerX, playerY - 40f, Color.Green)
-                                            synchronized(particles) {
-                                                repeat(25) {
-                                                    particles.safeAdd(
-                                                        Particle(
-                                                            x = playerX,
-                                                            y = playerY,
-                                                            vx = Random.nextFloat() * 10f - 5f,
-                                                            vy = Random.nextFloat() * 10f - 5f,
-                                                            color = Color(0xFFFFD700),
-                                                            size = 6f
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                            // Blast close monsters
-                                            synchronized(activeMonsters) {
-                                                activeMonsters.forEach { monst ->
-                                                    val dxM = monst.x - playerX
-                                                    val dyM = monst.y - playerY
-                                                    if (dxM * dxM + dyM * dyM < 220f * 220f) {
-                                                        monst.currentHp = 0f
-                                                    }
-                                                }
-                                            }
-                                        } else if (isCoopMode) {
-                                            isPlayerDowned = true
-                                            playerHp = 0f
-                                            playerReviveProgress = 0f
-                                            spawnFlashDamageFloatingText("ðŸ”¥ DOWNED!", playerX, playerY - 30f, Color.Red)
-                                            broadcastQuickChat("Help! I am downed!")
-                                            coopChatLogs.add("âš ï¸ [System]: You have been downed! Co-op allies are rushing to revive you!")
-                                        } else {
-                                            triggerGameOver()
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            closestPeer?.let { peer ->
-                                if (!peer.isDowned) {
-                                    val actualDmg = maxOf(m.monsterType.damage - 2.5f, 1f)
-                                    peer.currentHp -= actualDmg
-                                    spawnFlashDamageFloatingText("-" + actualDmg.toInt().toString(), peer.x, peer.y - 14f, Color(0xFFE57373))
-                                    if (peer.currentHp <= 0f) {
-                                        peer.isDowned = true
-                                        peer.currentHp = 0f
-                                        peer.reviveProgress = 0f
-                                        peer.chatBubbleText = "Help! I am downed!"
-                                        peer.chatBubbleAge = 150
-                                        coopChatLogs.add("âš ï¸ [System]: ${peer.name} has been downed! Stand close to revive them!")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // --- Dual Co-op Teammates Physics & Actions ---
-        if (isCoopMode) {
-            synchronized(coopPlayers) {
-                coopPlayers.forEach { peer ->
-                    if (peer.isDowned) {
-                        val pdx = playerX - peer.x
-                        val pdy = playerY - peer.y
-                        val pdistSq = pdx * pdx + pdy * pdy
-                        if (pdistSq < 50f * 50f && !isPlayerDowned) {
-                            peer.reviveProgress += 0.008f
-                            if (peer.reviveProgress >= 1f) {
-                                peer.isDowned = false
-                                peer.currentHp = peer.maxHp * 0.4f
-                                peer.reviveProgress = 0f
-                                peer.chatBubbleText = "Thanks for the save!"
-                                peer.chatBubbleAge = 120
-                                spawnFlashDamageFloatingText("âœ¨ REVIVED ALLY!", peer.x, peer.y - 25f, Color.Green)
-                                coopChatLogs.add("âœ¨ [System]: You successfully revived ${peer.name}!")
-                            }
-                        } else {
-                            peer.reviveProgress = maxOf(0f, peer.reviveProgress - 0.002f)
-                        }
-                    } else {
-                        // Update normal peer AI
-                        val targetEnemy = synchronized(activeMonsters) {
-                            activeMonsters.minByOrNull { m ->
-                                val dx = m.x - peer.x
-                                val dy = m.y - peer.y
-                                dx * dx + dy * dy
-                            }
-                        }
-                        val followDistSq = 280f * 280f
-                        val pdx = playerX - peer.x
-                        val pdy = playerY - peer.y
-                        val pdistSq = pdx * pdx + pdy * pdy
-
-                        if (targetEnemy != null) {
-                            val edx = targetEnemy.x - peer.x
-                            val edy = targetEnemy.y - peer.y
-                            val edistSq = edx * edx + edy * edy
-                            
-                            if (pdistSq > followDistSq) {
-                                val pdist = sqrt(pdistSq)
-                                peer.isMoving = true
-                                peer.isFacingLeft = pdx < 0
-                                peer.x += (pdx / pdist) * peer.heroType.baseSpeed * 0.75f
-                                peer.y += (pdy / pdist) * peer.heroType.baseSpeed * 0.75f
-                            } else if (edistSq > 35f * 35f) {
-                                val edist = sqrt(edistSq)
-                                peer.isMoving = true
-                                peer.isFacingLeft = edx < 0
-                                peer.x += (edx / edist) * peer.heroType.baseSpeed * 0.85f
-                                peer.y += (edy / edist) * peer.heroType.baseSpeed * 0.85f
-                            } else {
-                                peer.isMoving = false
-                            }
-                        } else {
-                            if (pdistSq > 60f * 60f) {
-                                val pdist = sqrt(pdistSq)
-                                peer.isMoving = true
-                                peer.isFacingLeft = pdx < 0
-                                peer.x += (pdx / pdist) * peer.heroType.baseSpeed * 0.75f
-                                peer.y += (pdy / pdist) * peer.heroType.baseSpeed * 0.75f
-                            } else {
-                                peer.isMoving = false
-                            }
-                        }
-
-                        if (peer.isMoving) {
-                            peer.walkAnimFactor += 0.15f
-                        }
-
-                        // Fire attack
-                        val pCool = getAbilityBaseCooldown(peer.heroType.activeAbilityId)
-                        if (gameTimeTicks - peer.lastAttackTime >= pCool * 1.25f) {
-                            peer.lastAttackTime = gameTimeTicks
-                            firePeerActiveAbility(peer, livenessMight)
-                        }
-
-                        // Speak bubbles randomly
-                        if (Random.nextFloat() < 0.0015f) {
-                            peer.chatBubbleText = listOf("Clear the wave!", "Covering your flank!", "Keep moving!", "Boss marker spotted!").random()
-                            peer.chatBubbleAge = 120
-                        }
-                    }
-
-                    if (peer.chatBubbleAge > 0) {
-                        peer.chatBubbleAge--
-                    }
-                }
-            }
-
-            // Teammates rush to revive downed player
-            if (isPlayerDowned) {
-                val reviver = synchronized(coopPlayers) {
-                    coopPlayers.filter { !it.isDowned }.minByOrNull { peer ->
-                        val dx = peer.x - playerX
-                        val dy = peer.y - playerY
-                        dx * dx + dy * dy
-                    }
-                }
-                if (reviver != null) {
-                    val pdx = playerX - reviver.x
-                    val pdy = playerY - reviver.y
-                    val pdistSq = pdx * pdx + pdy * pdy
-                    if (pdistSq > 15f * 15f) {
-                        val pdist = sqrt(pdistSq)
-                        reviver.isMoving = true
-                        reviver.isFacingLeft = pdx < 0
-                        reviver.x += (pdx / pdist) * reviver.heroType.baseSpeed * 1.15f
-                        reviver.y += (pdy / pdist) * reviver.heroType.baseSpeed * 1.15f
-                    } else {
-                        reviver.isMoving = false
-                        playerReviveProgress += 0.008f
-                        reviver.chatBubbleText = "Reviving you! Clear them!"
-                        reviver.chatBubbleAge = 60
-                        if (playerReviveProgress >= 1f) {
-                            isPlayerDowned = false
-                            playerHp = playerMaxHp * 0.35f
-                            playerReviveProgress = 0f
-                            spawnFlashDamageFloatingText("âœ¨ REVIVED!", playerX, playerY - 30f, Color.Green)
-                            coopChatLogs.add("âœ¨ [System]: ${reviver.name} successfully revived you!")
-                        }
-                    }
-                } else {
-                    val allDowned = synchronized(coopPlayers) { coopPlayers.all { it.isDowned } }
-                    if (allDowned) {
-                        triggerGameOver()
-                    }
-                }
-            }
-        }
-
-        // 7. Magnet pulls XP gems and gold
-        synchronized(xpGems) {
-            val gemsIter = xpGems.iterator()
-            while (gemsIter.hasNext()) {
-                val gem = gemsIter.next()
-                val dx = playerX - gem.x
-                val dy = playerY - gem.y
-                val distSq = dx * dx + dy * dy
-
-                if (distSq < magnetRange * magnetRange) {
-                    gem.headingTowardsPlayer = true
-                }
-
-                if (gem.headingTowardsPlayer) {
-                    if (distSq > 5f * 5f) {
-                        val dist = sqrt(distSq)
-                        gem.x += (dx / dist) * 12f
-                        gem.y += (dy / dist) * 12f
-                    } else {
-                        // Consume gem
-                        if (gem.isGold) {
-                            val baseReward = (gem.xpValue / 3) + 1
-                            val greedMod = 1f + (passiveAbilitiesMap["greed"]?.times(0.20f) ?: 0f)
-                            val gained = (baseReward * greedMod).toInt()
-                            playerCoinsCollected += gained
-                            spawnFlashDamageFloatingText("+$gained", gem.x, gem.y, Color(0xFFFFD700))
-                        } else if (gem.isPotion) {
-                            playerHp = minOf(playerHp + 25f, playerMaxHp)
-                            spawnFlashDamageFloatingText("ðŸ’š HP +25", gem.x, gem.y, Color.Green)
-                        } else {
-                            // Gather standard Experience
-                            val growthMod = 1f + (passiveAbilitiesMap["growth"]?.times(0.15f) ?: 0f)
-                            val gained = (gem.xpValue * growthMod).toInt()
-                            addPlayerExperience(gained)
-                        }
-                        gemsIter.remove()
-                    }
-                }
-            }
-        }
-
-        // 8. Update transient items (floating texts, bubbles, and particles)
-        synchronized(floatingTexts) {
-            val textIter = floatingTexts.iterator()
-            while (textIter.hasNext()) {
-                val ft = textIter.next()
-                ft.y -= 1f
-                ft.ageFactor += 0.04f
-                if (ft.ageFactor >= 1.0f) {
-                    textIter.remove()
-                }
-            }
-        }
-
-        synchronized(particles) {
-            val partIter = particles.iterator()
-            while (partIter.hasNext()) {
-                val p = partIter.next()
-                p.x += p.vx
-                p.y += p.vy
-                p.y += 0.08f // slide down gravity
-                p.ageSec += 0.016f
-                p.alpha = maxOf(1.0f - p.ageSec / p.lifeSec, 0f)
-                if (p.ageSec >= p.lifeSec) {
-                    partIter.remove()
-                }
-            }
-        }
-
-        // Mini boss warning
-        if (gameTimeTicks == 1800L) { // 30 sec mark
-            spawnBossWarning()
-        }
-
-        // Update summoned footmen physics
-        synchronized(summonedFootmen) {
-            val footmenIter = summonedFootmen.iterator()
-            while (footmenIter.hasNext()) {
-                val f = footmenIter.next()
-                if (f.currentHp <= 0f) {
-                    footmenIter.remove()
-                    continue
-                }
-
-                // Find closest enemy
-                val target = synchronized(activeMonsters) {
-                    activeMonsters.minByOrNull { m ->
-                        val dx = m.x - f.x
-                        val dy = m.y - f.y
-                        dx * dx + dy * dy
-                    }
-                }
-
-                if (target != null) {
-                    val dx = target.x - f.x
-                    val dy = target.y - f.y
-                    val distSq = dx * dx + dy * dy
-                    if (distSq > 30f * 30f) {
-                        // Move towards enemy
-                        val dist = sqrt(distSq)
-                        val speed = 2.5f
-                        f.x += (dx / dist) * speed
-                        f.y += (dy / dist) * speed
-                        f.isFacingLeft = dx < 0f
-                    } else {
-                        // Attack!
-                        val now = System.currentTimeMillis()
-                        if (now - f.lastAttackTime >= 1000L) { // attack every 1 second
-                            f.lastAttackTime = now
-                            val dmg = 15f * livenessMight
-                            target.currentHp -= dmg
-                            spawnFlashDamageFloatingText("âš”ï¸ ${dmg.toInt()}", target.x, target.y - 10f, Color.White)
-                            
-                            // footman takes some damage from collision
-                            f.currentHp -= 10f
-                        }
-                    }
-                } else {
-                    // Return to player
-                    val dx = playerX - f.x
-                    val dy = playerY - f.y
-                    val distSq = dx * dx + dy * dy
-                    if (distSq > 60f * 60f) {
-                        val dist = sqrt(distSq)
-                        val speed = 3.0f
-                        f.x += (dx / dist) * speed
-                        f.y += (dy / dist) * speed
-                        f.isFacingLeft = dx < 0f
-                    }
-                }
-            }
-        }
+        GamePhysicsEngine.update(this)
     }
 
     private fun addPlayerExperience(amt: Int) {
@@ -2992,42 +1741,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     // Handles user choice from level up screen overlay
     fun selectLevelUpPassiveOption(option: PassiveAbility) {
-        // Upgrade run modifiers Map
-        val currentLevel = passiveAbilitiesMap[option.id] ?: 0
-        passiveAbilitiesMap[option.id] = minOf(currentLevel + 1, option.maxLevel)
-        encounterAbility(option.id)
-
-        val isWeaponSkill = listOf(
-            "arrow_storm", "flame_ring", "holy_cross", "sun_ray", 
-            "void_rift", "frost_nova", "meteor_strike", "electric_shock", "toxic_cloud",
-            "fire_nova", "ice_boom", "frost_touch", "raikiri", "thunder_roar", "monsoon_flux"
-        ).contains(option.id)
-
-        if (isWeaponSkill && activeAbilitiesList.none { it.id == option.id }) {
-            activeAbilitiesList.add(
-                ActiveAbility(
-                    id = option.id,
-                    name = option.name,
-                    description = option.description,
-                    level = 1
-                )
-            )
-        }
-
-        // Show upgrade branch split for corresponding active weapon skills!
-        val matchingActive = activeAbilitiesList.find { it.id == option.id }
-        if (matchingActive != null) {
-            // Yes, this chosen talent affects an active weapon we currently possess!
-            // Open epic 3-Branch path upgrade choice menu overlay!
-            pendingUpgradeAbilityId = option.id
-            generateThreeUpgradePaths(option.id)
-            showLevelUpOverlay = false
-            showUpgradePathOverlay = true
-        } else {
-            // Just a passive, resume physics instantly
-            showLevelUpOverlay = false
-            isPaused = false
-        }
+        GamePhysicsEngine.selectLevelUpPassiveOption(this, option)
     }
 
     // Generate 3 Upgrade Paths like Damage, Area, Cooldown, projectile count, Vampiric, Knockback, etc.
@@ -3049,26 +1763,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     // Activates selected branched weapon upgrade path state modification
     fun selectBranchUpgradePath(option: UpgradeOption) {
-        val abilityId = pendingUpgradeAbilityId ?: return
-        val currentIdx = activeAbilitiesList.indexOfFirst { it.id == abilityId }
-        if (currentIdx != -1) {
-            val abi = activeAbilitiesList[currentIdx]
-            val updated = when (option.pathType) {
-                UpgradePathType.DAMAGE -> abi.copy(bonusDamage = abi.bonusDamage + 15f, level = abi.level + 1)
-                UpgradePathType.AREA -> abi.copy(bonusArea = abi.bonusArea + 0.25f, level = abi.level + 1)
-                UpgradePathType.COOLDOWN -> abi.copy(cooldownReduction = abi.cooldownReduction + 0.15f, level = abi.level + 1)
-                UpgradePathType.PROJECTILES -> abi.copy(extraTargets = abi.extraTargets + 1, level = abi.level + 1)
-                UpgradePathType.VAMPIRIC -> abi.copy(vampiricChance = abi.vampiricChance + 0.08f, level = abi.level + 1)
-                UpgradePathType.KNOCKBACK -> abi.copy(knockbackPower = abi.knockbackPower + 35f, level = abi.level + 1)
-            }
-            activeAbilitiesList[currentIdx] = updated
-            spawnFlashDamageFloatingText("Upgraded Path!", playerX, playerY - 30f, Color(0xFFFFD700))
-        }
-
-        // Resume Active Game Engine
-        pendingUpgradeAbilityId = null
-        showUpgradePathOverlay = false
-        isPaused = false
+        GamePhysicsEngine.selectBranchUpgradePath(this, option)
     }
 
     // --- Core Active Ability Fire Mechanics ---
@@ -3763,7 +2458,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    private fun findClosestEnemy(): ActiveMonster? {
+    fun findClosestEnemy(): ActiveMonster? {
         synchronized(activeMonsters) {
             if (activeMonsters.isEmpty()) return null
             return activeMonsters.minByOrNull { m ->
@@ -3775,7 +2470,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Dynamic Spawner Mechanics ---
-    private fun spawnMonsterWave() {
+    fun spawnMonsterWave() {
         val difficultyGrade = (gameTimeTicks / 1000L).toInt()
         val themePool = when (currentRunMapTheme) {
             MapTheme.ICE_TUNDRA -> listOf(MonsterType.FROST_IMP, MonsterType.FROST_ELEMENTAL, MonsterType.FROST_WRAITH, MonsterType.ICE_GOLEM, MonsterType.SNOW_STALKER)
@@ -3844,7 +2539,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun spawnBossWarning() {
+    fun spawnBossWarning() {
         floatingTexts.safeAdd(FloatingText(nextId(), "ALERT: GIGA OVERLORD BOSS IS SPAWNING!", playerX, playerY - 80f, Color.Red, size = 18f))
         
         // Spawn GIGA OVERLORD Boss in direction of movement
@@ -3862,21 +2557,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         encounterMonster(MonsterType.ELITE_BOSS)
     }
 
-    // --- UI Floating Text Notifications ---
-    private fun spawnFlashDamageFloatingText(txt: String, x: Float, y: Float, col: Color) {
+    fun spawnFlashDamageFloatingText(txt: String, x: Float, y: Float, col: Color, isCrit: Boolean = false) {
+        val rand = java.util.Random()
+        val offsetX = (rand.nextFloat() * 24f) - 12f
+        val offsetY = (rand.nextFloat() * 16f) - 8f
         floatingTexts.safeAdd(
             FloatingText(
                 id = nextId(),
                 text = txt,
-                x = x,
-                y = y,
-                color = col
+                x = x + offsetX,
+                y = y + offsetY,
+                color = col,
+                isCrit = isCrit
             )
         )
     }
 
     // --- Safe Save operations to SQLite Database ---
-    private fun triggerGameOver() {
+    fun triggerGameOver() {
         stopGameLoop()
         screenState = ScreenState.GameOver
 
@@ -3892,7 +2590,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     saved.equippedGauntlets,
                     saved.equippedBoots,
                     saved.equippedAccessory
-                ).mapNotNull { id -> EquipmentCatalog.items.find { it.id == id } }
+                ).mapNotNull { id -> EquipmentCatalog.findItem(id) }
                 val eqGold = eqItems.sumOf { it.bonusGold.toDouble() }.toFloat()
 
                 val torment = saved.portalTormentLevel
@@ -3913,15 +2611,26 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
                 val nextBlessingRunsLeft = maxOf(0, saved.activeBlessingRunsLeft - 1)
                 val nextBlessingType = if (nextBlessingRunsLeft == 0) "" else saved.activeBlessingType
-
                 val nextMaxLevel = maxOf(saved.maxLevelReached, playerLevel)
+
+                // Update hero stats
+                val statsMap = saved.parseHeroStats().toMutableMap()
+                val heroKey = selectedHero.name
+                val currentStats = statsMap[heroKey] ?: Triple(0, 0, 1)
+                val newKills = currentStats.first + scorekills
+                val newDeaths = currentStats.second + 1
+                val newMaxMapLevel = maxOf(currentStats.third, runStageLevel)
+                statsMap[heroKey] = Triple(newKills, newDeaths, newMaxMapLevel)
+                val newStatsString = statsMap.map { "${it.key}:${it.value.first}:${it.value.second}:${it.value.third}" }.joinToString(",")
+
                 repository.save(saved.copy(
                     gold = nextGold, 
                     highScore = nextScore,
                     activeBlessingRunsLeft = nextBlessingRunsLeft,
                     activeBlessingType = nextBlessingType,
                     maxLevelReached = nextMaxLevel,
-                    hasActiveRun = false
+                    hasActiveRun = false,
+                    heroStatsString = newStatsString
                 ))
             }
         }
@@ -3943,7 +2652,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     saved.equippedGauntlets,
                     saved.equippedBoots,
                     saved.equippedAccessory
-                ).mapNotNull { id -> EquipmentCatalog.items.find { it.id == id } }
+                ).mapNotNull { id -> EquipmentCatalog.findItem(id) }
                 val eqGold = eqItems.sumOf { it.bonusGold.toDouble() }.toFloat()
 
                 val torment = saved.portalTormentLevel
@@ -3966,13 +2675,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val nextBlessingType = if (nextBlessingRunsLeft == 0) "" else saved.activeBlessingType
 
                 val nextMaxLevel = maxOf(saved.maxLevelReached, playerLevel)
+
+                // Update hero stats (no death on victory)
+                val statsMap = saved.parseHeroStats().toMutableMap()
+                val heroKey = selectedHero.name
+                val currentStats = statsMap[heroKey] ?: Triple(0, 0, 1)
+                val newKills = currentStats.first + scorekills
+                val newDeaths = currentStats.second
+                val newMaxMapLevel = maxOf(currentStats.third, runStageLevel)
+                statsMap[heroKey] = Triple(newKills, newDeaths, newMaxMapLevel)
+                val newStatsString = statsMap.map { "${it.key}:${it.value.first}:${it.value.second}:${it.value.third}" }.joinToString(",")
+
                 repository.save(saved.copy(
                     gold = nextGold, 
                     highScore = nextScore,
                     activeBlessingRunsLeft = nextBlessingRunsLeft,
                     activeBlessingType = nextBlessingType,
                     maxLevelReached = nextMaxLevel,
-                    hasActiveRun = false
+                    hasActiveRun = false,
+                    heroStatsString = newStatsString
                 ))
             }
         }
@@ -4002,114 +2723,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectLobby(lobby: CoopLobbyInfo) {
-        selectedLobbyId = lobby.id
-        isHostMatch = false
-        synchronized(coopPlayers) {
-            coopPlayers.clear()
-            
-            // Add 2 simulated peer teammates
-            coopPlayers.add(
-                CoopPlayer(
-                    id = nextId(),
-                    name = lobby.hostName,
-                    x = playerX - 45f,
-                    y = playerY + 25f,
-                    heroType = if (selectedHero == HeroType.AZRIN) HeroType.AZRAEL else HeroType.AZRIN,
-                    companionType = CompanionType.GOLEM,
-                    currentHp = 100f,
-                    maxHp = 100f
-                )
-            )
-            if (lobby.currentPlayers > 1) {
-                coopPlayers.add(
-                    CoopPlayer(
-                        id = nextId(),
-                        name = "MageGiga_7",
-                        x = playerX + 45f,
-                        y = playerY - 25f,
-                        heroType = HeroType.EZEKIEL,
-                        companionType = CompanionType.PIXIE,
-                        currentHp = 140f,
-                        maxHp = 140f
-                    )
-                )
-            }
-        }
-        coopChatLogs.add("Joined Lobby '${lobby.name}'! Say hi to your team!")
+        CoopSimulator.selectLobby(this, lobby)
     }
 
     fun hostLobby(name: String) {
-        selectedLobbyId = "LOBBY_HOST_" + kotlin.random.Random.nextInt(100, 999)
-        isHostMatch = true
-        synchronized(coopPlayers) {
-            coopPlayers.clear()
-        }
-        coopChatLogs.add("Lobby '$name' hosted successfully! Waiting for peers to join...")
-        
-        // Add random cool peers shortly
-        viewModelScope.launch {
-            delay(1500)
-            if (selectedLobbyId.isNotEmpty()) {
-                synchronized(coopPlayers) {
-                    coopPlayers.add(
-                        CoopPlayer(
-                            id = nextId(),
-                            name = "XenoSlash",
-                            x = playerX - 40f,
-                            y = playerY + 40f,
-                            heroType = HeroType.AZRAEL,
-                            companionType = CompanionType.FENIX,
-                            currentHp = 80f,
-                            maxHp = 80f
-                        )
-                    )
-                }
-                coopChatLogs.add("ðŸ’¬ XenoSlash joined the chamber.")
-            }
-            delay(1500)
-            if (selectedLobbyId.isNotEmpty()) {
-                synchronized(coopPlayers) {
-                    coopPlayers.add(
-                        CoopPlayer(
-                            id = nextId(),
-                            name = "RaphaelSunGod",
-                            x = playerX + 45f,
-                            y = playerY + 15f,
-                            heroType = HeroType.RAPHAEL,
-                            companionType = CompanionType.GOLEM,
-                            currentHp = 120f,
-                            maxHp = 120f
-                        )
-                    )
-                }
-                coopChatLogs.add("ðŸ’¬ RaphaelSunGod joined the chamber.")
-            }
-        }
+        CoopSimulator.hostLobby(this, name)
     }
 
     fun sendChatMessage(msg: String) {
-        if (msg.trim().isEmpty()) return
-        coopChatLogs.add("ðŸ’¬ [Me]: $msg")
-        coopChatMessage = ""
-        // Simulate peer fast answers
-        viewModelScope.launch {
-            delay(1000)
-            val responder = synchronized(coopPlayers) {
-                if (isCoopMode && coopPlayers.isNotEmpty()) {
-                    coopPlayers.random()
-                } else null
-            }
-            if (responder != null) {
-                responder.chatBubbleText = listOf(
-                    "Agreed! Full weapon focus!",
-                    "Let's stick close!",
-                    "Buff me with health if possible!",
-                    "Ready to crush!"
-                ).random()
-                responder.chatBubbleAge = 120
-                coopChatLogs.add("💬 [${responder.name}]: ${responder.chatBubbleText}")
-            }
-        }
+        CoopSimulator.sendChatMessage(this, msg)
     }
 
     fun broadcastQuickChat(msg: String) {
@@ -4199,121 +2821,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Custom teammate fire skill execution ---
-    private fun firePeerActiveAbility(peer: CoopPlayer, might: Float) {
-        val radius = 12f
-        val finalDamage = 13f * might * 0.75f
-        val count = 2
-
-        when (peer.heroType.activeAbilityId) {
-            "arrow_storm" -> playSynthSfx("arrow")
-            "flame_ring" -> playSynthSfx("fire")
-            "holy_cross" -> playSynthSfx("holy")
-            "sun_ray" -> playSynthSfx("zap")
-        }
-
-        when (peer.heroType.activeAbilityId) {
-            "arrow_storm" -> {
-                val baseAngle = if (peer.isFacingLeft) Math.PI.toFloat() else 0f
-                for (i in 0 until count) {
-                    val angleOffset = (i - (count - 1) / 2f) * 0.15f
-                    val ang = baseAngle + angleOffset
-                    val vx = cos(ang) * 9.5f
-                    val vy = sin(ang) * 9.5f
-                    activeProjectiles.safeAdd(
-                        ActiveProjectile(
-                            id = nextId(),
-                            originX = peer.x,
-                            originY = peer.y,
-                            x = peer.x,
-                            y = peer.y,
-                            vx = vx,
-                            vy = vy,
-                            lifeSpanSec = 1.5f,
-                            damage = finalDamage,
-                            radius = radius,
-                            penetrates = true,
-                            sourceAbilityId = peer.heroType.activeAbilityId,
-                            vampiricHealChance = 0f,
-                            knockback = 10f,
-                            graphicType = 0
-                        )
-                    )
-                }
-            }
-            "flame_ring" -> {
-                for (i in 0 until count) {
-                    val angle = (i * 2 * Math.PI / count).toFloat()
-                    val vx = cos(angle) * 3f
-                    val vy = sin(angle) * 3f
-                    activeProjectiles.safeAdd(
-                        ActiveProjectile(
-                            id = nextId(),
-                            originX = peer.x,
-                            originY = peer.y,
-                            x = peer.x + cos(angle) * 40f,
-                            y = peer.y + sin(angle) * 40f,
-                            vx = vx,
-                            vy = vy,
-                            lifeSpanSec = 2.2f,
-                            damage = finalDamage,
-                            radius = radius * 1.4f,
-                            penetrates = true,
-                            sourceAbilityId = peer.heroType.activeAbilityId,
-                            vampiricHealChance = 0f,
-                            knockback = 10f,
-                            graphicType = 1
-                        )
-                    )
-                }
-            }
-            "holy_cross" -> {
-                val vx = if (peer.isFacingLeft) -6f else 6f
-                activeProjectiles.safeAdd(
-                    ActiveProjectile(
-                        id = nextId(),
-                        originX = peer.x,
-                        originY = peer.y,
-                        x = peer.x,
-                        y = peer.y,
-                        vx = vx,
-                        vy = 0f,
-                        lifeSpanSec = 1.2f,
-                        damage = finalDamage * 1.25f,
-                        radius = radius * 1.5f,
-                        penetrates = true,
-                        sourceAbilityId = peer.heroType.activeAbilityId,
-                        vampiricHealChance = 0f,
-                        knockback = 22f,
-                        graphicType = 2
-                    )
-                )
-            }
-            "sun_ray" -> {
-                val nearbyEnemy = synchronized(activeMonsters) { activeMonsters.shuffled().firstOrNull() }
-                if (nearbyEnemy != null) {
-                    activeProjectiles.safeAdd(
-                        ActiveProjectile(
-                            id = nextId(),
-                            originX = nearbyEnemy.x,
-                            originY = nearbyEnemy.y - 120f,
-                            x = nearbyEnemy.x,
-                            y = nearbyEnemy.y - 120f,
-                            vx = 0f,
-                            vy = 10f,
-                            lifeSpanSec = 0.5f,
-                            damage = finalDamage,
-                            radius = radius * 1.8f,
-                            penetrates = false,
-                            sourceAbilityId = peer.heroType.activeAbilityId,
-                            vampiricHealChance = 0f,
-                            knockback = 0f,
-                            graphicType = 3
-                        )
-                    )
-                }
-            }
-        }
-    }
+    
 
     // --- Black Market Engine Actions ---
     fun purchaseEquipmentItem(itemId: String) {
@@ -4321,14 +2829,47 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             saveStateMutex.withLock {
                 val pStore = repository.getSaveStateSingle(slotId) ?: return@withLock
-                val item = EquipmentCatalog.items.find { it.id == itemId } ?: return@withLock
+                val cleanId = itemId.removeSuffix("_forged")
+                val item = EquipmentCatalog.items.find { it.id == cleanId } ?: return@withLock
                 
-                if (pStore.gold >= item.cost) {
+                val isForged = itemId.endsWith("_forged")
+                val actualCost = if (isForged) {
+                    (item.cost * 1.5f).toInt()
+                } else {
+                    (item.cost * 0.75f).toInt()
+                }
+                
+                if (pStore.gold >= actualCost) {
                     val alreadyBought = pStore.purchasedItemIds.split(",").map { it.trim() }.toSet()
                     if (!alreadyBought.contains(itemId)) {
-                        val newGold = pStore.gold - item.cost
+                        val newGold = pStore.gold - actualCost
                         val updatedBought = (alreadyBought + itemId).filter { it.isNotEmpty() }.joinToString(",")
-                        repository.save(pStore.copy(gold = newGold, purchasedItemIds = updatedBought))
+                        val updated = pStore.copy(gold = newGold, purchasedItemIds = updatedBought)
+                        repository.save(updated)
+                        viewModelScope.launch(Dispatchers.Main) {
+                            saveState.value = updated
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun purchaseMysteryChest(item: EquipmentItem, cost: Int = 500) {
+        val slotId = currentSlotId
+        viewModelScope.launch {
+            saveStateMutex.withLock {
+                val pStore = repository.getSaveStateSingle(slotId) ?: return@withLock
+                if (pStore.gold >= cost) {
+                    val alreadyBought = pStore.purchasedItemIds.split(",").map { it.trim() }.toSet()
+                    if (!alreadyBought.contains(item.id)) {
+                        val newGold = pStore.gold - cost
+                        val updatedBought = (alreadyBought + item.id).filter { it.isNotEmpty() }.joinToString(",")
+                        val updated = pStore.copy(gold = newGold, purchasedItemIds = updatedBought)
+                        repository.save(updated)
+                        viewModelScope.launch(Dispatchers.Main) {
+                            saveState.value = updated
+                        }
                     }
                 }
             }
@@ -4337,7 +2878,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun equipEquipmentItem(itemId: String) {
         val slotId = currentSlotId
-        val item = EquipmentCatalog.items.find { it.id == itemId } ?: return
+        val item = EquipmentCatalog.findItem(itemId) ?: return
         viewModelScope.launch {
             saveStateMutex.withLock {
                 val pStore = repository.getSaveStateSingle(slotId) ?: return@withLock
@@ -4360,7 +2901,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun unequipEquipmentItem(itemId: String) {
         val slotId = currentSlotId
-        val item = EquipmentCatalog.items.find { it.id == itemId } ?: return
+        val item = EquipmentCatalog.findItem(itemId) ?: return
         viewModelScope.launch {
             saveStateMutex.withLock {
                 val pStore = repository.getSaveStateSingle(slotId) ?: return@withLock
@@ -4394,27 +2935,126 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                pStore.equippedAccessory == itemId
     }
 
-    private fun getBossForTheme(theme: MapTheme): MonsterType {
+    private fun getBossForTheme(theme: MapTheme, stage: Int): MonsterType {
+        val tier = ((stage - 1) % 5) + 1
         return when (theme) {
-            MapTheme.ICE_TUNDRA -> MonsterType.FROST_LICH
-            MapTheme.ABYSS_VOID, MapTheme.COSMIC_CORRIDOR -> MonsterType.VOID_TERROR
-            MapTheme.ANCIENT_RUINS -> MonsterType.DESERT_EMPEROR
-            MapTheme.ACID_SWAMP, MapTheme.SHADOW_FEN -> MonsterType.TOXIC_HYDRA
-            MapTheme.MEK_LAB -> MonsterType.NEON_MECH
-            MapTheme.FOREST -> MonsterType.GRAND_SKELETON
-            MapTheme.VOLCANIC -> MonsterType.VILE_SAGE
-            MapTheme.DARK_OBBLI -> MonsterType.DEATH_KNIGHT
-            MapTheme.CASTLE_RUINS -> MonsterType.DEATH_KNIGHT
-            MapTheme.DEEP_JUNGLE -> MonsterType.COMMANDO_WOLF
-            MapTheme.CRYSTAL_PALACE -> MonsterType.VILE_SAGE
-            MapTheme.SUNKEN_LAGOON -> MonsterType.ANCIENT_BEETLE
-            MapTheme.CLOUD_SPIRE -> MonsterType.COMMANDO_WOLF
-            else -> MonsterType.ELITE_BOSS
+            MapTheme.FOREST -> when (tier) {
+                1 -> MonsterType.FOREST_B1
+                2 -> MonsterType.FOREST_B2
+                3 -> MonsterType.FOREST_B3
+                4 -> MonsterType.FOREST_B4
+                else -> MonsterType.FOREST_B5
+            }
+            MapTheme.VOLCANIC -> when (tier) {
+                1 -> MonsterType.VOLCANIC_B1
+                2 -> MonsterType.VOLCANIC_B2
+                3 -> MonsterType.VOLCANIC_B3
+                4 -> MonsterType.VOLCANIC_B4
+                else -> MonsterType.VOLCANIC_B5
+            }
+            MapTheme.ICE_TUNDRA -> when (tier) {
+                1 -> MonsterType.ICE_B1
+                2 -> MonsterType.ICE_B2
+                3 -> MonsterType.ICE_B3
+                4 -> MonsterType.ICE_B4
+                else -> MonsterType.ICE_B5
+            }
+            MapTheme.ACID_SWAMP -> when (tier) {
+                1 -> MonsterType.ACID_B1
+                2 -> MonsterType.ACID_B2
+                3 -> MonsterType.ACID_B3
+                4 -> MonsterType.ACID_B4
+                else -> MonsterType.ACID_B5
+            }
+            MapTheme.DARK_OBBLI -> when (tier) {
+                1 -> MonsterType.TEMPLE_B1
+                2 -> MonsterType.TEMPLE_B2
+                3 -> MonsterType.TEMPLE_B3
+                4 -> MonsterType.TEMPLE_B4
+                else -> MonsterType.TEMPLE_B5
+            }
+            MapTheme.CASTLE_RUINS -> when (tier) {
+                1 -> MonsterType.CASTLE_B1
+                2 -> MonsterType.CASTLE_B2
+                3 -> MonsterType.CASTLE_B3
+                4 -> MonsterType.CASTLE_B4
+                else -> MonsterType.CASTLE_B5
+            }
+            MapTheme.DEEP_JUNGLE -> when (tier) {
+                1 -> MonsterType.JUNGLE_B1
+                2 -> MonsterType.JUNGLE_B2
+                3 -> MonsterType.JUNGLE_B3
+                4 -> MonsterType.JUNGLE_B4
+                else -> MonsterType.JUNGLE_B5
+            }
+            MapTheme.ANCIENT_RUINS -> when (tier) {
+                1 -> MonsterType.ANCIENT_B1
+                2 -> MonsterType.ANCIENT_B2
+                3 -> MonsterType.ANCIENT_B3
+                4 -> MonsterType.ANCIENT_B4
+                else -> MonsterType.ANCIENT_B5
+            }
+            MapTheme.CRYSTAL_PALACE -> when (tier) {
+                1 -> MonsterType.CRYSTAL_B1
+                2 -> MonsterType.CRYSTAL_B2
+                3 -> MonsterType.CRYSTAL_B3
+                4 -> MonsterType.CRYSTAL_B4
+                else -> MonsterType.CRYSTAL_B5
+            }
+            MapTheme.ABYSS_VOID -> when (tier) {
+                1 -> MonsterType.ABYSS_B1
+                2 -> MonsterType.ABYSS_B2
+                3 -> MonsterType.ABYSS_B3
+                4 -> MonsterType.ABYSS_B4
+                else -> MonsterType.ABYSS_B5
+            }
+            MapTheme.SUNKEN_LAGOON -> when (tier) {
+                1 -> MonsterType.LAGOON_B1
+                2 -> MonsterType.LAGOON_B2
+                3 -> MonsterType.LAGOON_B3
+                4 -> MonsterType.LAGOON_B4
+                else -> MonsterType.LAGOON_B5
+            }
+            MapTheme.CLOUD_SPIRE -> when (tier) {
+                1 -> MonsterType.SPIRE_B1
+                2 -> MonsterType.SPIRE_B2
+                3 -> MonsterType.SPIRE_B3
+                4 -> MonsterType.SPIRE_B4
+                else -> MonsterType.SPIRE_B5
+            }
+            MapTheme.SHADOW_FEN -> when (tier) {
+                1 -> MonsterType.FEN_B1
+                2 -> MonsterType.FEN_B2
+                3 -> MonsterType.FEN_B3
+                4 -> MonsterType.FEN_B4
+                else -> MonsterType.FEN_B5
+            }
+            MapTheme.MEK_LAB -> when (tier) {
+                1 -> MonsterType.MEK_B1
+                2 -> MonsterType.MEK_B2
+                3 -> MonsterType.MEK_B3
+                4 -> MonsterType.MEK_B4
+                else -> MonsterType.MEK_B5
+            }
+            MapTheme.COSMIC_CORRIDOR -> when (tier) {
+                1 -> MonsterType.COSMIC_B1
+                2 -> MonsterType.COSMIC_B2
+                3 -> MonsterType.COSMIC_B3
+                4 -> MonsterType.COSMIC_B4
+                else -> MonsterType.COSMIC_B5
+            }
+            else -> when (tier) {
+                1 -> MonsterType.FOREST_B1
+                2 -> MonsterType.FOREST_B2
+                3 -> MonsterType.FOREST_B3
+                4 -> MonsterType.FOREST_B4
+                else -> MonsterType.FOREST_B5
+            }
         }
     }
 
-    private fun spawnStageBossEncounter() {
-        val bossType = getBossForTheme(currentRunMapTheme)
+    fun spawnStageBossEncounter() {
+        val bossType = getBossForTheme(currentRunMapTheme, runStageLevel)
         val bossName = bossType.displayName.uppercase()
         
         val pStore = saveState.value ?: SaveState()
@@ -4592,6 +3232,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun stopAllAudio() = audioManager.stopAllAudio()
 
     fun triggerAudioRefresh() {
+        if (showCinematicIntro && screenState == ScreenState.MainMenu) {
+            stopAllAudio()
+            return
+        }
         val hasBoss = synchronized(activeMonsters) {
             activeMonsters.any { isBossType(it.monsterType) }
         }
@@ -4603,23 +3247,462 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         stopAllAudio()
     }
 
-    private fun <T> MutableList<T>.safeAdd(element: T) {
-        synchronized(this) {
-            this.add(element)
+    
+    // --- HERO TALENTS & ULTIMATE ENGINE ---
+    var screenshakeX by mutableStateOf(0f)
+    var screenshakeY by mutableStateOf(0f)
+    var screenshakeIntensity by mutableStateOf(0f)
+
+    var ultimateCooldownTicks by mutableStateOf(0L)
+    var ultimateActiveDurationTicks by mutableStateOf(0L)
+    var activeUltimateHero by mutableStateOf<HeroType?>(null)
+    var activeUltimateLevel by mutableStateOf(1)
+    
+    // Invincibility shield for Ezekiel Ultimate
+    var isEzekielInvincible by mutableStateOf(false)
+    // Sanctuary coordinates for Onnel Ultimate
+    var onnelSanctuaryX by mutableStateOf(0f)
+    var onnelSanctuaryY by mutableStateOf(0f)
+
+    fun getHeroLevel(hero: HeroType): Int {
+        val s = saveState.value ?: return 1
+        return s.parseHeroLevels()[hero.name]?.first ?: 1
+    }
+
+    fun getHeroExp(hero: HeroType): Int {
+        val s = saveState.value ?: return 0
+        return s.parseHeroLevels()[hero.name]?.second ?: 0
+    }
+
+    fun getHeroElementLevel(hero: HeroType): Int {
+        val s = saveState.value ?: return 1
+        return s.parseHeroElementAffinities()[hero.name] ?: 1
+    }
+
+    fun getHeroElementMultiplier(hero: HeroType, element: DamageElement): Float {
+        val s = saveState.value ?: return 1.0f
+        val base = if (hero.primaryElement == element) 1.25f else 1.00f
+        val level = getHeroElementLevel(hero)
+        val levelBonus = (level - 1) * 0.025f // +2.5% per level, up to level 50 (+125% bonus)
+        val level10Bonus = if (level >= 10 && hero.primaryElement == element) 0.15f else 0.0f
+        val level50Bonus = if (level >= 50 && hero.primaryElement == element) 0.35f else 0.0f
+        
+        // Items imbuement bonus
+        val imbuements = s.parseItemImbuements()
+        val equippedIds = listOf(
+            s.equippedWeapon,
+            s.equippedArmor,
+            s.equippedHeadgear,
+            s.equippedGauntlets,
+            s.equippedBoots,
+            s.equippedAccessory
+        ).filter { it.isNotEmpty() }
+        
+        var imbuementBonus = 0f
+        equippedIds.forEach { id ->
+            if (imbuements[id] == element) {
+                imbuementBonus += 0.15f // +15% per matching imbued item
+            }
+        }
+        
+        return base + levelBonus + level10Bonus + level50Bonus + imbuementBonus
+    }
+
+    fun getItemElement(itemId: String): DamageElement {
+        val s = saveState.value ?: return DamageElement.PHYSICAL
+        val imbuements = s.parseItemImbuements()
+        val imbued = imbuements[itemId]
+        if (imbued != null) return imbued
+        val item = EquipmentCatalog.findItem(itemId)
+        return item?.element ?: DamageElement.PHYSICAL
+    }
+
+    fun upgradeElementAffinity(hero: HeroType) {
+        val slotId = currentSlotId
+        viewModelScope.launch {
+            saveStateMutex.withLock {
+                val current = repository.getSaveStateSingle(slotId) ?: SaveState(id = slotId)
+                val affinities = current.parseHeroElementAffinities().toMutableMap()
+                val currentLvl = affinities[hero.name] ?: 1
+                if (currentLvl >= 50) return@withLock
+                val cost = currentLvl * 150
+                if (current.gold >= cost) {
+                    affinities[hero.name] = currentLvl + 1
+                    val newString = affinities.map { "${it.key}:${it.value}" }.joinToString(",")
+                    val updated = current.copy(
+                        gold = current.gold - cost,
+                        heroElementAffinitiesString = newString
+                    )
+                    repository.save(updated)
+                    viewModelScope.launch(Dispatchers.Main) {
+                        saveState.value = updated
+                        playSynthSfx("levelup")
+                        spawnFlashDamageFloatingText("✨ AFFINITY LEVEL UP! Level ${currentLvl + 1} ⭐", playerX, playerY - 110f, Color(0xFFFFD700))
+                    }
+                }
+            }
         }
     }
 
-    private fun <T> MutableList<T>.safeAddAll(elements: Collection<T>) {
-        synchronized(this) {
-            this.addAll(elements)
+    fun imbueItemWithElement(itemId: String, element: DamageElement) {
+        val slotId = currentSlotId
+        viewModelScope.launch {
+            saveStateMutex.withLock {
+                val current = repository.getSaveStateSingle(slotId) ?: SaveState(id = slotId)
+                val cost = 500
+                if (current.gold >= cost) {
+                    val imbuements = current.parseItemImbuements().toMutableMap()
+                    imbuements[itemId] = element
+                    val newString = imbuements.map { "${it.key}:${it.value.name}" }.joinToString(",")
+                    val updated = current.copy(
+                        gold = current.gold - cost,
+                        itemImbuementsString = newString
+                    )
+                    repository.save(updated)
+                    viewModelScope.launch(Dispatchers.Main) {
+                        saveState.value = updated
+                        playSynthSfx("zap")
+                        val item = EquipmentCatalog.findItem(itemId)
+                        spawnFlashDamageFloatingText("🔥 IMBUED: ${item?.name ?: itemId} with ${element.name}!", playerX, playerY - 110f, Color(element.colorHex))
+                    }
+                }
+            }
         }
     }
 
-    private fun <T> MutableList<T>.safeClear() {
-        synchronized(this) {
-            this.clear()
+    fun getPetLevel(companion: CompanionType): Int {
+        val s = saveState.value ?: return 1
+        return s.parsePetLevels()[companion.name]?.first ?: 1
+    }
+
+    fun getPetExp(companion: CompanionType): Int {
+        val s = saveState.value ?: return 0
+        return s.parsePetLevels()[companion.name]?.second ?: 0
+    }
+
+    fun getCompanionDamageAmplification(m: ActiveMonster): Float {
+        val owlLvl = if (selectedCompanion == CompanionType.SHADOW_OWL) getPetLevel(CompanionType.SHADOW_OWL) else 0
+        if (owlLvl > 0) {
+            val dx = m.x - playerX
+            val dy = m.y - playerY
+            if (dx * dx + dy * dy < 200f * 200f) {
+                // Amplify damage by +20% + 5% per level (simulates armor reduction!)
+                return 1.20f + (owlLvl - 1) * 0.05f
+            }
+        }
+        return 1.0f
+    }
+
+    fun getBaseUltimateCooldownTicks(hero: HeroType): Long {
+        return when (hero) {
+            HeroType.AZRIN -> 900L   // 15s
+            HeroType.AZRAEL -> 1320L // 22s
+            HeroType.EZEKIEL -> 1080L // 18s
+            HeroType.RAPHAEL -> 1200L // 20s
+            HeroType.AZAZEL -> 1500L // 25s
+            HeroType.ONNEL -> 1440L  // 24s
+            HeroType.GREGGY -> 1200L // 20s
+            HeroType.ALJAY -> 1800L  // 30s
         }
     }
+
+    fun getUltimateDurationTicks(hero: HeroType): Long {
+        return when (hero) {
+            HeroType.AZRIN -> 30L   // 0.5s
+            HeroType.AZRAEL -> 120L // 2.0s
+            HeroType.EZEKIEL -> 240L // 4.0s
+            HeroType.RAPHAEL -> 60L  // 1.0s
+            HeroType.AZAZEL -> 150L // 2.5s
+            HeroType.ONNEL -> 360L  // 6.0s
+            HeroType.GREGGY -> 480L // 8.0s
+            HeroType.ALJAY -> 60L   // 1.0s
+        }
+    }
+
+    fun getExpNeededForHeroLevel(level: Int): Int {
+        return when (level) {
+            1 -> 2
+            2 -> 4
+            3 -> 6
+            4 -> 8
+            else -> 10
+        }
+    }
+
+    fun getExpNeededForPetLevel(level: Int): Int {
+        return when (level) {
+            1 -> 2
+            2 -> 4
+            3 -> 6
+            4 -> 8
+            else -> 10
+        }
+    }
+
+    fun getUltimateName(hero: HeroType): String {
+        return when (hero) {
+            HeroType.AZRIN -> "Spectrum Arrow Rage"
+            HeroType.AZRAEL -> "Dark Apocalypse Eruption"
+            HeroType.EZEKIEL -> "Heavenly Hammer Wrath"
+            HeroType.RAPHAEL -> "Solar Eclipse Flash"
+            HeroType.AZAZEL -> "Singularity Gravity Nova"
+            HeroType.ONNEL -> "Divine Runic Sanctuary"
+            HeroType.GREGGY -> "Vanguard War Horn"
+            HeroType.ALJAY -> "Supreme Raikiri Slash"
+        }
+    }
+
+    fun getUltimateDescription(hero: HeroType): String {
+        return when (hero) {
+            HeroType.AZRIN -> "Fires a giant piercing spectrum arrow that deals massive damage to all enemies in its path."
+            HeroType.AZRAEL -> "Triggers a violent dark apocalypse eruption, creating a ring of dark fire around the player."
+            HeroType.EZEKIEL -> "Gains complete invincibility and summons orbiting giant hammers of holy wrath."
+            HeroType.RAPHAEL -> "Unleashes a sudden solar flash that instantly burns and blinds all screenspace enemies."
+            HeroType.AZAZEL -> "Creates a gravity singularity vortex that pulls enemies towards its center while dealing continuous damage."
+            HeroType.ONNEL -> "Deploys a divine runic sanctuary that periodically heals allies and deals holy damage to enemies."
+            HeroType.GREGGY -> "Blows the vanguard war horn, boosting allies' speed and damage while summoning footmen."
+            HeroType.ALJAY -> "Performs a supreme lightning raikiri slash, executing a high-speed dash that kills everything."
+        }
+    }
+
+    fun triggerUltimate() {
+        val currentLvl = getHeroLevel(selectedHero)
+        ultimateCooldownTicks = getBaseUltimateCooldownTicks(selectedHero)
+        ultimateActiveDurationTicks = getUltimateDurationTicks(selectedHero)
+        activeUltimateHero = selectedHero
+        activeUltimateLevel = currentLvl
+        playSynthSfx("levelup") // announce ultimate activation sfx!
+        
+        when (selectedHero) {
+            HeroType.AZRIN -> {
+                val angle = if (isFacingLeft) Math.PI.toFloat() else 0f
+                val baseDmg = 120f + currentLvl * 50f
+                synchronized(activeProjectiles) {
+                    activeProjectiles.safeAdd(
+                        ActiveProjectile(
+                            id = nextId(),
+                            originX = playerX,
+                            originY = playerY,
+                            x = playerX,
+                            y = playerY,
+                            vx = cos(angle) * 14f,
+                            vy = sin(angle) * 14f,
+                            lifeSpanSec = 2.5f,
+                            damage = baseDmg,
+                            radius = 32f,
+                            penetrates = true,
+                            sourceAbilityId = "ultimate_azrin",
+                            graphicType = 0,
+                            damageElement = DamageElement.PHYSICAL
+                        )
+                    )
+                }
+            }
+            HeroType.AZRAEL -> {
+                // Dark Apocalypse Eruption instant screenshake
+            }
+            HeroType.EZEKIEL -> {
+                isEzekielInvincible = true
+            }
+            HeroType.RAPHAEL -> {
+                // Solar Eclipse Flash - burn all active enemies on screen instantly!
+                synchronized(activeMonsters) {
+                    activeMonsters.forEach { m ->
+                        val baseDmg = 80f + currentLvl * 30f
+                        dealUltimateDamage(m, baseDmg, DamageElement.LIGHT)
+                    }
+                }
+            }
+            HeroType.AZAZEL -> {
+                // Singularity Gravity Nova
+            }
+            HeroType.ONNEL -> {
+                onnelSanctuaryX = playerX
+                onnelSanctuaryY = playerY
+            }
+            HeroType.GREGGY -> {
+                // Vanguard War Horn summons 3 footmen
+                synchronized(summonedFootmen) {
+                    repeat(3) { i ->
+                        summonedFootmen.safeAdd(
+                            SummonedFootman(
+                                id = nextId(),
+                                x = playerX + (i - 1) * 35f,
+                                y = playerY + 25f,
+                                currentHp = 80f + currentLvl * 25f,
+                                maxHp = 80f + currentLvl * 25f
+                            )
+                        )
+                    }
+                }
+            }
+            HeroType.ALJAY -> {
+                // Supreme Raikiri Slash
+            }
+        }
+
+        screenshakeIntensity = when (selectedHero) {
+            HeroType.ALJAY -> 45f
+            HeroType.AZRAEL -> 40f
+            HeroType.AZAZEL -> 35f
+            else -> 28f
+        }
+    }
+
+    fun updateActiveUltimateTick() {
+        val currentLvl = activeUltimateLevel
+        when (activeUltimateHero) {
+            HeroType.AZRIN -> {
+                // Azrin ultimate is a single arrow launch, no periodic tick needed
+            }
+            HeroType.AZRAEL -> {
+                if (ultimateActiveDurationTicks % 15 == 0L) {
+                    // Periodic dark eruption waves
+                    synchronized(activeMonsters) {
+                        activeMonsters.forEach { m ->
+                            val dx = m.x - playerX
+                            val dy = m.y - playerY
+                            if (dx * dx + dy * dy < 250f * 250f) {
+                                dealUltimateDamage(m, 25f + currentLvl * 8f, DamageElement.DARK)
+                            }
+                        }
+                    }
+                }
+            }
+            HeroType.RAPHAEL -> {
+                // Raphael ultimate is instant flash
+            }
+            HeroType.AZAZEL -> {
+                // Gravity singularity pull
+                synchronized(activeMonsters) {
+                    activeMonsters.forEach { m ->
+                        val dx = m.x - playerX
+                        val dy = m.y - playerY
+                        val distSq = dx * dx + dy * dy
+                        if (distSq < 300f * 300f) {
+                            val dist = sqrt(distSq)
+                            if (dist > 10f) {
+                                m.x -= (dx / dist) * 4.5f
+                                m.y -= (dy / dist) * 4.5f
+                            }
+                            if (gameTimeTicks % 12 == 0L) {
+                                dealUltimateDamage(m, 12f + currentLvl * 4f, DamageElement.DARK)
+                            }
+                        }
+                    }
+                }
+            }
+            HeroType.ONNEL -> {
+                val dx = playerX - onnelSanctuaryX
+                val dy = playerY - onnelSanctuaryY
+                if (dx * dx + dy * dy < 200f * 200f) {
+                    playerHp = (playerHp + playerMaxHp * 0.005f).coerceAtMost(playerMaxHp)
+                }
+                
+                synchronized(activeMonsters) {
+                    activeMonsters.forEach { m ->
+                        val mdx = m.x - onnelSanctuaryX
+                        val mdy = m.y - onnelSanctuaryY
+                        if (mdx * mdx + mdy * mdy < 200f * 200f) {
+                            if (gameTimeTicks % 15 == 0L) {
+                                dealUltimateDamage(m, 15f + currentLvl * 5f, DamageElement.LIGHT)
+                            }
+                            m.x -= (m.x - playerX) * 0.03f
+                        }
+                    }
+                }
+            }
+            else -> {}
+        }
+        
+        if (ultimateActiveDurationTicks == 0L) {
+            isEzekielInvincible = false
+            activeUltimateHero = null
+        }
+    }
+
+    fun awardBossExp() {
+        val slotId = currentSlotId
+        val hero = selectedHero
+        val pet = selectedCompanion
+        viewModelScope.launch {
+            saveStateMutex.withLock {
+                val current = repository.getSaveStateSingle(slotId) ?: SaveState(id = slotId)
+                
+                // 1. Hero EXP Award
+                val levelsMap = current.parseHeroLevels().toMutableMap()
+                val currentPair = levelsMap[hero.name] ?: Pair(1, 0)
+                var lvl = currentPair.first
+                var exp = currentPair.second + 1
+                
+                val expNeeded = getExpNeededForHeroLevel(lvl)
+                var leveledUp = false
+                if (exp >= expNeeded) {
+                    exp -= expNeeded
+                    lvl++
+                    leveledUp = true
+                }
+                levelsMap[hero.name] = Pair(lvl, exp)
+                val newString = levelsMap.map { "${it.key}:${it.value.first}:${it.value.second}" }.joinToString(",")
+                
+                // 2. Pet EXP Award
+                val petLevelsMap = current.parsePetLevels().toMutableMap()
+                val petPair = petLevelsMap[pet.name] ?: Pair(1, 0)
+                var petLvl = petPair.first
+                var petExp = petPair.second + 1
+                
+                val petExpNeeded = getExpNeededForPetLevel(petLvl)
+                var petLeveledUp = false
+                if (petExp >= petExpNeeded) {
+                    petExp -= petExpNeeded
+                    petLvl++
+                    petLeveledUp = true
+                }
+                petLevelsMap[pet.name] = Pair(petLvl, petExp)
+                val newPetString = petLevelsMap.map { "${it.key}:${it.value.first}:${it.value.second}" }.joinToString(",")
+                
+                val updated = current.copy(heroLevelsString = newString, petLevelsString = newPetString)
+                repository.save(updated)
+                saveState.value = updated
+                
+                viewModelScope.launch(Dispatchers.Main) {
+                    spawnFlashDamageFloatingText("💀 BOSS SLAIN: +1 HERO/PET EXP!", playerX, playerY - 80f, Color(0xFF00FFB3))
+                    if (leveledUp) {
+                        spawnFlashDamageFloatingText("⭐ HERO LEVEL UP! Level $lvl ⭐", playerX, playerY - 110f, Color(0xFFFFD700))
+                        screenshakeIntensity = 45f
+                    }
+                    if (petLeveledUp) {
+                        spawnFlashDamageFloatingText("🐾 PET LEVEL UP! Level $petLvl ⭐", playerX, playerY - 140f, Color(0xFF81C784))
+                        screenshakeIntensity = 45f
+                    }
+                }
+            }
+        }
+    }
+
+    fun dealUltimateDamage(m: ActiveMonster, dmg: Float, element: DamageElement) {
+        val elementMult = DamageSystem.getMultiplier(element, m.monsterType.armorType)
+        val heroElemMult = getHeroElementMultiplier(selectedHero, element)
+        val finalDmg = dmg * elementMult * currentMight * heroElemMult
+        m.currentHp -= finalDmg
+        
+        val emoji = when (element) {
+            DamageElement.PHYSICAL -> "⚔️ "
+            DamageElement.FIRE -> "🔥 "
+            DamageElement.ICE -> "❄️ "
+            DamageElement.LIGHTNING -> "⚡ "
+            DamageElement.WATER -> "💧 "
+            DamageElement.WIND -> "🌪️ "
+            DamageElement.EARTH -> "⛰️ "
+            DamageElement.LIGHT -> "✨ "
+            DamageElement.DARK -> "🔮 "
+            DamageElement.POISON -> "🧪 "
+        }
+        val dmgColor = Color(element.colorHex)
+        spawnFlashDamageFloatingText("$emoji${finalDmg.toInt()}", m.x, m.y - 15f, dmgColor)
+    }
+
+
 }
 
 data class NpcDialogue(
@@ -4646,4 +3729,51 @@ data class SummonedFootman(
     var isFacingLeft: Boolean = false
 )
 
+// --- Top-Level List Extensions ---
+fun <T> MutableList<T>.safeAdd(element: T) {
+    synchronized(this) {
+        this.add(element)
+    }
+}
 
+fun <T> MutableList<T>.safeAddAll(elements: Collection<T>) {
+    synchronized(this) {
+        this.addAll(elements)
+    }
+}
+
+fun <T> MutableList<T>.safeClear() {
+    synchronized(this) {
+        this.clear()
+    }
+}
+
+fun SaveState.parseHeroLevels(): Map<String, Pair<Int, Int>> {
+    val map = mutableMapOf<String, Pair<Int, Int>>()
+    val s = this.heroLevelsString.takeIf { it.isNotEmpty() } ?: "AZRIN:1:0,AZRAEL:1:0,EZEKIEL:1:0,RAPHAEL:1:0,AZAZEL:1:0,ONNEL:1:0,GREGGY:1:0,ALJAY:1:0"
+    s.split(",").forEach { part ->
+        val tokens = part.split(":")
+        if (tokens.size == 3) {
+            val heroName = tokens[0]
+            val lvl = tokens[1].toIntOrNull() ?: 1
+            val exp = tokens[2].toIntOrNull() ?: 0
+            map[heroName] = Pair(lvl, exp)
+        }
+    }
+    return map
+}
+
+fun SaveState.parsePetLevels(): Map<String, Pair<Int, Int>> {
+    val map = mutableMapOf<String, Pair<Int, Int>>()
+    val s = this.petLevelsString.takeIf { it.isNotEmpty() } ?: "GRIMMY:1:0,GOLEM:1:0,FENIX:1:0,PIXIE:1:0,PANDA:1:0,DRAGONET:1:0,FROSTY:1:0,VOID_NEKO:1:0,CYBER_PUP:1:0,GOLD_PIGGY:1:0,GOOPY:1:0,SHADOW_OWL:1:0"
+    s.split(",").forEach { part ->
+        val tokens = part.split(":")
+        if (tokens.size == 3) {
+            val petName = tokens[0]
+            val lvl = tokens[1].toIntOrNull() ?: 1
+            val exp = tokens[2].toIntOrNull() ?: 0
+            map[petName] = Pair(lvl, exp)
+        }
+    }
+    return map
+}

@@ -247,6 +247,11 @@ fun EncyclopediaScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                         CompanionType.PANDA -> "A cute panda holding a bamboo stalk. Grants the player a +15% raw Might increase."
                                         CompanionType.DRAGONET -> "A mini golden dragonet that spits homing fireballs to seek out and ignite nearby enemies."
                                         CompanionType.FROSTY -> "An animated ice cube companion. Emits cold pulses that slow and freeze surrounding targets."
+                                        CompanionType.VOID_NEKO -> "A floating celestial cat. Boosts magnet collection range by pulling experience gems and gold coins closer."
+                                        CompanionType.CYBER_PUP -> "A highly advanced mechanoid sentinel. Emits electrical shockwave stun pulses dealing lightning damage."
+                                        CompanionType.GOLD_PIGGY -> "A wealthy, crown-wearing pig. Boosts gold coin yields by +50% and heals player HP periodically."
+                                        CompanionType.GOOPY -> "A vibrant translucent neon slime. Continuously drips acidic poison puddles on the ground to melt hostiles."
+                                        CompanionType.SHADOW_OWL -> "A nocturnal shadow owl. Emits a spectral slow aura and amplifies all damage dealt to surrounding foes."
                                     },
                                     color = ImmersiveTextSecondary,
                                     fontSize = 12.sp

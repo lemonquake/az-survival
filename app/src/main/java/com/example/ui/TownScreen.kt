@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -52,6 +53,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -97,6 +99,46 @@ data class TownStructure(
     val color: Color
 )
 
+// Helper function to dynamically calculate tile types for a highly detailed town layout
+fun getTileType(col: Int, row: Int, numCols: Int, numRows: Int, mapSize: Float, mapSizeY: Float): String {
+    val tileW = 140f
+    val tileCenterX = col * tileW + tileW / 2f
+    val tileCenterY = row * tileW + tileW / 2f
+    val centerX = mapSize / 2f
+    val centerY = mapSizeY / 2f
+
+    // 1. Edge gateway openings for Teleporters (allow road to outer limits for smooth look & feel)
+    val isNearVerticalRoad = (tileCenterX - centerX).absoluteValue < 140f
+    val isNearHorizontalRoad = (tileCenterY - centerY).absoluteValue < 140f
+
+    if (row == 0 && isNearVerticalRoad) return "road"
+    if (row == numRows - 1 && isNearVerticalRoad) return "road"
+    if (col == 0 && isNearHorizontalRoad) return "road"
+    if (col == numCols - 1 && isNearHorizontalRoad) return "road"
+
+    // 2. Map boundaries are always Cliff (grey borders / castle walls)
+    if (col <= 0 || row <= 0 || col >= numCols - 1 || row >= numRows - 1) {
+        return "cliff"
+    }
+
+    // 3. Central Circular Plaza
+    val dx = tileCenterX - centerX
+    val dy = tileCenterY - centerY
+    val distToCenter = kotlin.math.sqrt(dx * dx + dy * dy)
+    
+    if (distToCenter < 280f) {
+        return "flagstone"
+    }
+
+    // 4. Roads (Vertical & Horizontal Channels forming a cross)
+    if (isNearVerticalRoad || isNearHorizontalRoad) {
+        return "road"
+    }
+
+    // 5. Quadrants are grass lawns
+    return "grass"
+}
+
 @Composable
 fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
     val gold = saveState?.gold ?: 0
@@ -114,10 +156,34 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
     // Town Map Configurations
     val townLvl = saveState?.townLevel ?: 1
     val mapSize = 1400f + (townLvl - 1) * 400f
+    val mapSizeY = mapSize + 400f
+    val centerX = mapSize / 2f
+    val centerY = mapSizeY / 2f
     
-    // Player Position States (Spawn offset at 800f to avoid Celestial Portal trigger)
-    var playerX by remember { mutableStateOf(600f) }
-    var playerY by remember { mutableStateOf(800f) }
+    // Player Position States (Spawn dynamically centered on the road)
+    var playerX by remember(townLvl) {
+        mutableStateOf(centerX)
+    }
+    var playerY by remember(townLvl) {
+        mutableStateOf(
+            if (viewModel.cameFromMarketplaceSpawning) {
+                200f
+            } else if (viewModel.cameFromLeodonesSpawning) {
+                mapSizeY - 200f
+            } else {
+                centerY + 200f
+            }
+        )
+    }
+
+    LaunchedEffect(Unit) {
+        if (viewModel.cameFromMarketplaceSpawning) {
+            viewModel.cameFromMarketplaceSpawning = false
+        }
+        if (viewModel.cameFromLeodonesSpawning) {
+            viewModel.cameFromLeodonesSpawning = false
+        }
+    }
     var playerWalkCycle by remember { mutableStateOf(0f) }
     var playerTick by remember { mutableStateOf(0f) }
     var isPlayerFacingLeft by remember { mutableStateOf(false) }
@@ -149,7 +215,7 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
         mutableStateOf(List(35) {
             Offset(
                 (Math.random() * mapSize).toFloat(),
-                (Math.random() * mapSize).toFloat()
+                (Math.random() * mapSizeY).toFloat()
             )
         })
     }
@@ -168,14 +234,18 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
     val obeliskTex = rememberAssetImage("structure_obelisk.png")
 
     // New Terrain and Obstacle Textures
-    val grassForestTex = rememberAssetImage("grass_forest.png")
+    val grassForestTex = rememberAssetImage("town_grass_lawn.png") ?: rememberAssetImage("grass_forest.png")
     val grassVolcanicTex = rememberAssetImage("grass_volcanic.png")
     val grassIceTex = rememberAssetImage("grass_ice.png")
     val grassDesertTex = rememberAssetImage("grass_desert.png")
-    val dirtTex = rememberAssetImage("dirt.png")
-    val roadTex = rememberAssetImage("road.png")
-    val waterTex = rememberAssetImage("water.png")
-    val cliffTex = rememberAssetImage("cliff.png")
+    val dirtTex = rememberAssetImage("town_dirt_alley.png") ?: rememberAssetImage("dirt.png")
+    val roadTex = rememberAssetImage("town_road_cobble.png") ?: rememberAssetImage("road.png")
+    val waterTex = rememberAssetImage("town_water_canal.png") ?: rememberAssetImage("water.png")
+    val cliffTex = rememberAssetImage("town_wall_brick.png") ?: rememberAssetImage("cliff.png")
+    val wallBrickTex = rememberAssetImage("town_wall_brick.png") ?: rememberAssetImage("wall_brick.png")
+    val wallWoodTex = rememberAssetImage("town_shrub_hedge.png") ?: rememberAssetImage("wall_wood.png")
+    val marketplaceFloorTex = rememberAssetImage("town_plaza_marble.png") ?: rememberAssetImage("marketplace_floor.png")
+    val plazaGoldTex = rememberAssetImage("town_plaza_gold.png")
 
     val treeForestTex = rememberAssetImage("tree_forest.png")
     val treeVolcanicTex = rememberAssetImage("tree_volcanic.png")
@@ -186,8 +256,9 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
     val rocksIceTex = rememberAssetImage("rocks_ice.png")
     val tallGrassTex = rememberAssetImage("tall_grass.png")
     val tallGrassDeadTex = rememberAssetImage("tall_grass_dead.png")
+    val streetLampTex = rememberAssetImage("street_lamp.png")
 
-    val structureTextures = remember(portalTex, hallTex, forgeTex, altarTex, apothecaryTex, cottageTex, wellTex, trainingTex, caravanTex, spireTex, obeliskTex) {
+    val structureTextures = remember(portalTex, hallTex, forgeTex, altarTex, apothecaryTex, cottageTex, wellTex, trainingTex, caravanTex, spireTex, obeliskTex, streetLampTex) {
         mapOf(
             "Celestial Portal" to portalTex,
             "Sanctuary Guild Hall" to hallTex,
@@ -199,7 +270,8 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
             "Training Grounds" to trainingTex,
             "Merchant Caravan" to caravanTex,
             "Chrono Spire" to spireTex,
-            "Aura Obelisk" to obeliskTex
+            "Aura Obelisk" to obeliskTex,
+            "Street Lamp" to streetLampTex
         )
     }
 
@@ -255,77 +327,107 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
     val npcDialogue = viewModel.activeNpcDialogue
 
     // Build solid collisions
+    // Build solid collisions
     val structures = remember(townLvl) {
         val list = mutableListOf(
-            TownStructure("Celestial Portal", "Gateway to deep volatile active rifts", "🌀", 600f, 600f, 130f, Color(0xFF6A0DAD)),
-            TownStructure("Sanctuary Guild Hall", "Legendary training temple of the Slayers", "🏰", 600f, 180f, 120f, Color(0xFF1F140C)),
-            TownStructure("Blacksmith Cold Forge", "Industrial workshop of Master Forger Randy", "🌋", 980f, 250f, 110f, Color(0xFF3E1510)),
-            TownStructure("Altar of Synaptic Remixing", "Neural re-weaving stone platform of Eufemia", "🔮", 220f, 250f, 110f, Color(0xFF1B033A)),
-            TownStructure("Healer Apothecary", "Calming medical greenhouse clinic of Christine", "🌿", 980f, 980f, 110f, Color(0xFF0F3A22)),
-            TownStructure("Family Garden Cottage", "Quiet rustic cabin and orchard field of Alex", "🏡", 220f, 980f, 110f, Color(0xFF5D4037)),
-            TownStructure("Plaza Shrinewater Well", "Central spring of refreshing, pure elixir core", "⛲", 600f, 900f, 75f, Color(0xFF00B0FF))
+            TownStructure("Celestial Portal", "Gateway to deep volatile active rifts", "🌀", centerX, centerY, 130f, Color(0xFF6A0DAD)),
+            TownStructure("Sanctuary Guild Hall", "Legendary training temple of the Slayers", "🏰", centerX - 350f, centerY - 550f, 120f, Color(0xFF1F140C)),
+            TownStructure("Blacksmith Cold Forge", "Industrial workshop of Master Forger Randy", "🌋", centerX + 350f, centerY - 300f, 110f, Color(0xFF3E1510)),
+            TownStructure("Altar of Synaptic Remixing", "Neural re-weaving stone platform of Eufemia", "🔮", centerX - 350f, centerY - 300f, 110f, Color(0xFF1B033A)),
+            TownStructure("Healer Apothecary", "Calming medical greenhouse clinic of Christine", "🌿", centerX + 350f, centerY + 300f, 110f, Color(0xFF0F3A22)),
+            TownStructure("Family Garden Cottage", "Quiet rustic cabin and orchard field of Alex", "🏡", centerX - 350f, centerY + 300f, 110f, Color(0xFF5D4037)),
+            TownStructure("Plaza Shrinewater Well", "Central spring of refreshing, pure elixir core", "⛲", centerX - 200f, centerY + 200f, 75f, Color(0xFF00B0FF)),
+            TownStructure("North Teleporter", "Gate leading to Salmonan Marketplace", "🌀", centerX, 100f, 60f, Color(0xFF00E5FF)),
+            TownStructure("South Teleporter", "Gate leading to Leodones Residence", "🌀", centerX, mapSizeY - 100f, 60f, Color(0xFF00E5FF)),
+            TownStructure("East Teleporter", "Gate leading to Eastern Shores (Closed)", "🌀", mapSize - 100f, centerY, 60f, Color(0x8800E5FF)),
+            TownStructure("West Teleporter", "Gate leading to Western Slopes (Closed)", "🌀", 100f, centerY, 60f, Color(0x8800E5FF)),
+            
+            // Strategic street lamps placed cleanly along roads
+            TownStructure("Street Lamp", "A glowing street lamp", "💡", centerX - 145f, centerY - 400f, 15f, Color.Transparent),
+            TownStructure("Street Lamp", "A glowing street lamp", "💡", centerX + 145f, centerY - 400f, 15f, Color.Transparent),
+            TownStructure("Street Lamp", "A glowing street lamp", "💡", centerX - 145f, centerY + 400f, 15f, Color.Transparent),
+            TownStructure("Street Lamp", "A glowing street lamp", "💡", centerX + 145f, centerY + 400f, 15f, Color.Transparent),
+            TownStructure("Street Lamp", "A glowing street lamp", "💡", centerX - 400f, centerY - 145f, 15f, Color.Transparent),
+            TownStructure("Street Lamp", "A glowing street lamp", "💡", centerX + 400f, centerY - 145f, 15f, Color.Transparent),
+            TownStructure("Street Lamp", "A glowing street lamp", "💡", centerX - 400f, centerY + 145f, 15f, Color.Transparent),
+            TownStructure("Street Lamp", "A glowing street lamp", "💡", centerX + 400f, centerY + 145f, 15f, Color.Transparent)
         )
         if (townLvl >= 2) {
-            list.add(TownStructure("Training Grounds", "Tactical arena for strength exercises", "🛡️", 1500f, 300f, 120f, Color(0xFF795548)))
+            list.add(TownStructure("Training Grounds", "Tactical arena for strength exercises", "🛡️", centerX + 350f, centerY - 550f, 120f, Color(0xFF795548)))
         }
         if (townLvl >= 3) {
-            list.add(TownStructure("Merchant Caravan", "Trading post for traveling merchants", "🛒", 1600f, 1500f, 125f, Color(0xFFFFB300)))
+            list.add(TownStructure("Merchant Caravan", "Trading post for traveling merchants", "🛒", centerX + 350f, centerY + 550f, 125f, Color(0xFFFFB300)))
         }
         if (townLvl >= 4) {
-            list.add(TownStructure("Chrono Spire", "Mystic watchtower distorting temporal speed", "⏳", 300f, 1600f, 130f, Color(0xFF00B8D4)))
+            list.add(TownStructure("Chrono Spire", "Mystic watchtower distorting temporal speed", "⏳", centerX - 200f, centerY - 550f, 130f, Color(0xFF00B8D4)))
         }
         if (townLvl >= 5) {
-            list.add(TownStructure("Aura Obelisk", "Celestial obelisk expanding user influence range", "💎", 1600f, 2200f, 130f, Color(0xFFD500F9)))
+            list.add(TownStructure("Aura Obelisk", "Celestial obelisk expanding user influence range", "💎", centerX + 200f, centerY + 550f, 130f, Color(0xFFD500F9)))
         }
         list
     }
 
-    val townObstacles = remember {
+    val townObstacles = remember(townLvl) {
         listOf(
-            Triple("tree", 150f, 850f),
-            Triple("tree", 150f, 910f),
-            Triple("tree", 280f, 850f),
-            Triple("tree", 750f, 200f),
-            Triple("tree", 1000f, 400f),
-            Triple("tree", 400f, 800f),
-            Triple("rocks", 300f, 750f),
-            Triple("rocks", 800f, 400f),
-            Triple("rocks", 500f, 200f),
-            Triple("rocks", 800f, 850f)
+            Triple("tree", centerX - 550f, centerY - 650f),
+            Triple("tree", centerX - 550f, centerY - 450f),
+            Triple("tree", centerX - 200f, centerY - 650f),
+            Triple("tree", centerX + 550f, centerY - 650f),
+            Triple("tree", centerX + 550f, centerY - 450f),
+            Triple("tree", centerX + 200f, centerY - 650f),
+            Triple("tree", centerX - 550f, centerY + 650f),
+            Triple("tree", centerX - 550f, centerY + 450f),
+            Triple("tree", centerX + 550f, centerY + 650f),
+            Triple("tree", centerX + 550f, centerY + 450f),
+            Triple("rocks", centerX - 450f, centerY - 250f),
+            Triple("rocks", centerX + 450f, centerY - 250f),
+            Triple("rocks", centerX - 450f, centerY + 250f),
+            Triple("rocks", centerX + 450f, centerY + 250f)
         )
     }
 
-    val townTallGrass = remember {
+    val townTallGrass = remember(townLvl) {
         listOf(
-            Offset(400f, 400f), Offset(500f, 500f), Offset(800f, 700f),
-            Offset(250f, 800f), Offset(900f, 350f)
+            Offset(centerX - 500f, centerY - 550f),
+            Offset(centerX + 500f, centerY - 550f),
+            Offset(centerX - 500f, centerY + 550f),
+            Offset(centerX + 500f, centerY + 550f)
+        )
+    }
+
+    val townFlowers = remember(townLvl) {
+        listOf(
+            Offset(centerX - 420f, centerY - 600f),
+            Offset(centerX + 420f, centerY - 600f),
+            Offset(centerX - 420f, centerY + 600f),
+            Offset(centerX + 420f, centerY + 600f)
         )
     }
 
     // Interactive NPCs Initializations
     val npcs = remember(townLvl) {
         val list = mutableListOf(
-            TownNpcState("Aljay", "Aljay", "👨‍💼", "Legendary Retired Warrior", 600f, 300f, canWander = false),
-            TownNpcState("Airah", "Airah", "🧙‍♀️", "Dimension Chronogrid Sage", 470f, 600f, canWander = false),
-            TownNpcState("Randy", "Randy", "👨‍🏭", "Master Guild Blacksmith", 880f, 320f, canWander = false),
-            TownNpcState("Eufemia", "Eufemia", "👵", "Elder Synaptic Weaver", 320f, 310f, canWander = false),
-            TownNpcState("Christine", "Christine", "👩‍⚕️", "Deep Sanctuary Herbalist", 900f, 920f, canWander = true, speed = 0.8f),
-            TownNpcState("Alex", "Alex", "👴", "Cottage Orchard Patriarch", 210f, 880f, canWander = true, speed = 0.9f),
-            TownNpcState("Jacqueline", "Jacqueline", "👵", "Cottage Orchard Matriarch", 310f, 940f, canWander = false),
-            TownNpcState("Jocelyn", "Jocelyn", "💁‍♀️", "Plaza Rumor Weaver", 600f, 820f, canWander = true, speed = 1.3f),
-            TownNpcState("Glaiza", "Glaiza", "👧", "Swift Scout Wind Runner", 1020f, 600f, canWander = true, speed = 2.4f)
+            TownNpcState("Aljay", "Aljay", "👨‍💼", "Legendary Retired Warrior", centerX - 350f, centerY - 470f, canWander = false),
+            TownNpcState("Airah", "Airah", "🧙‍♀️", "Dimension Chronogrid Sage", centerX - 140f, centerY, canWander = false),
+            TownNpcState("Randy", "Randy", "👨‍🏭", "Master Guild Blacksmith", centerX + 280f, centerY - 250f, canWander = false),
+            TownNpcState("Eufemia", "Eufemia", "👵", "Elder Synaptic Weaver", centerX - 280f, centerY - 250f, canWander = false),
+            TownNpcState("Christine", "Christine", "👩‍⚕️", "Deep Sanctuary Healer", centerX + 280f, centerY + 250f, canWander = true, speed = 0.8f),
+            TownNpcState("Alex", "Alex", "👴", "Cottage Orchard Patriarch", centerX - 290f, centerY + 250f, canWander = true, speed = 0.9f),
+            TownNpcState("Jacqueline", "Jacqueline", "👵", "Cottage Orchard Matriarch", centerX - 190f, centerY + 310f, canWander = false),
+            TownNpcState("Jocelyn", "Jocelyn", "💁‍♀️", "Plaza Rumor Weaver", centerX, centerY + 100f, canWander = true, speed = 1.3f),
+            TownNpcState("Glaiza", "Glaiza", "👧", "Swift Scout Wind Runner", centerX + 300f, centerY, canWander = true, speed = 2.4f)
         )
         if (townLvl >= 2) {
-            list.add(TownNpcState("Keith", "Trainer Keith", "🧑‍🏫", "Might Instructor", 1500f, 350f, canWander = false))
+            list.add(TownNpcState("Keith", "Trainer Keith", "🧑‍🏫", "Might Instructor", centerX + 350f, centerY - 470f, canWander = false))
         }
         if (townLvl >= 3) {
-            list.add(TownNpcState("Garrick", "Merchant Garrick", "🏴‍☠️", "Black Market Caravaner", 1600f, 1550f, canWander = false))
+            list.add(TownNpcState("Garrick", "Merchant Garrick", "🏴‍☠️", "Black Market Caravaner", centerX + 350f, centerY + 470f, canWander = false))
         }
         if (townLvl >= 4) {
-            list.add(TownNpcState("Elion", "Chrono Sage Elion", "🧙‍♂️", "Temporal Controller", 300f, 1650f, canWander = false))
+            list.add(TownNpcState("Elion", "Chrono Sage Elion", "🧙‍♂️", "Temporal Controller", centerX - 200f, centerY - 470f, canWander = false))
         }
         if (townLvl >= 5) {
-            list.add(TownNpcState("Selene", "Priestess Selene", "🧝‍♀️", "Celestial Attuner", 1600f, 2250f, canWander = false))
+            list.add(TownNpcState("Selene", "Priestess Selene", "🧝‍♀️", "Celestial Attuner", centerX + 200f, centerY + 470f, canWander = false))
         }
         list
     }
@@ -438,14 +540,35 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
 
     // Helper Collision Bounds enforcement
     fun checkCollisions(newX: Float, newY: Float): Pair<Float, Float> {
-        // Enforce map boundary edges
-        var cx = newX.coerceIn(40f, mapSize - 40f)
-        var cy = newY.coerceIn(40f, mapSize - 40f)
+        val tileW = 140f
+        val numCols = (mapSize / tileW).toInt() + 1
+        val numRows = (mapSizeY / tileW).toInt() + 1
+
+        // Try moving X first
+        var testX = newX.coerceIn(40f, mapSize - 40f)
+        val colX = (testX / tileW).toInt()
+        val rowX = (playerY / tileW).toInt()
+        val tileX = getTileType(colX, rowX, numCols, numRows, mapSize, mapSizeY)
+        if (tileX == "wall_brick" || tileX == "wall_wood" || tileX == "cliff" || tileX == "water") {
+            testX = playerX
+        }
+
+        // Try moving Y next
+        var testY = newY.coerceIn(40f, mapSizeY - 40f)
+        val colY = (playerX / tileW).toInt()
+        val rowY = (testY / tileW).toInt()
+        val tileY = getTileType(colY, rowY, numCols, numRows, mapSize, mapSizeY)
+        if (tileY == "wall_brick" || tileY == "wall_wood" || tileY == "cliff" || tileY == "water") {
+            testY = playerY
+        }
+        
+        var cx = testX
+        var cy = testY
 
         // Collide against structure zones
         structures.forEach { s ->
-            // Portal center and Well center are walkable, others block
-            if (s.name != "Celestial Portal" && s.name != "Plaza Shrinewater Well") {
+            // Portal center, Well center, and Teleporters are walkable, others block
+            if (s.name != "Celestial Portal" && s.name != "Plaza Shrinewater Well" && !s.name.endsWith("Teleporter")) {
                 val key = structureCollisionKeys[s.name]
                 val vertices = if (key != null) StructureCollisionData.polygons[key] else null
                 
@@ -509,16 +632,6 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
                     }
                 }
             }
-        }
-
-        // Collide against water pond in Town (center at x=900, y=600, radius=100)
-        val wdx = cx - 900f
-        val wdy = cy - 600f
-        val wdist = kotlin.math.sqrt(wdx * wdx + wdy * wdy)
-        if (wdist < 100f + 15f) { // 15f player thickness
-            val angle = kotlin.math.atan2(wdy, wdx)
-            cx = 900f + kotlin.math.cos(angle) * (100f + 15f)
-            cy = 600f + kotlin.math.sin(angle) * (100f + 15f)
         }
 
         return Pair(cx, cy)
@@ -590,7 +703,7 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
                             
                             // Bounds within map
                             val nextTargetX = (npc.initialX + rx).coerceIn(40f, mapSize - 40f)
-                            val nextTargetY = (npc.initialY + ry).coerceIn(40f, mapSize - 40f)
+                            val nextTargetY = (npc.initialY + ry).coerceIn(40f, mapSizeY - 40f)
 
                             npc.targetX = nextTargetX
                             npc.targetY = nextTargetY
@@ -633,7 +746,7 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
                 
                 // Wrap around map boundary
                 val finalX = if (nextX < 0f) mapSize else if (nextX > mapSize) 0f else nextX
-                val finalY = if (nextY < 0f) mapSize else if (nextY > mapSize) 0f else nextY
+                val finalY = if (nextY < 0f) mapSizeY else if (nextY > mapSizeY) 0f else nextY
                 
                 Offset(finalX, finalY)
             }
@@ -642,7 +755,7 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
 
     val isNearNpc = closestNpcState != null && closestDistState < 100f
     val isNearSpecialInteractive = closestNpcState != null && closestDistState < 150f
-    val distToWell = kotlin.math.sqrt((playerX - 600f) * (playerX - 600f) + (playerY - 900f) * (playerY - 900f))
+    val distToWell = kotlin.math.sqrt((playerX - (centerX - 200f)) * (playerX - (centerX - 200f)) + (playerY - (centerY + 200f)) * (playerY - (centerY + 200f)))
     val isNearWell = distToWell < 110f
 
     Box(
@@ -655,95 +768,170 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            // --- TOP HEADER HUD ---
+            // --- TOP HEADER HUD (REDESIGNED) ---
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF160D08))
+                    .background(
+                        brush = Brush.verticalGradient(
+                            listOf(Color(0xFF1E140B), Color(0xFF0C0805))
+                        )
+                    )
                     .drawBehind {
                         drawLine(
-                            color = ImmersiveBorder,
+                            color = LightGoldColor.copy(alpha = 0.5f),
                             start = Offset(0f, size.height),
                             end = Offset(size.width, size.height),
-                            strokeWidth = 1.5.dp.toPx()
+                            strokeWidth = 2.dp.toPx()
                         )
                     }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
                     IconButton(
                         onClick = { viewModel.navigateTo(ScreenState.MainMenu) },
                         modifier = Modifier
-                            .size(34.dp)
-                            .background(Color(0xFF080503), shape = RoundedCornerShape(8.dp))
-                            .border(1.dp, ImmersiveBorder, shape = RoundedCornerShape(8.dp))
+                            .size(36.dp)
+                            .background(Color(0xFF1A0F07), shape = RoundedCornerShape(8.dp))
+                            .border(1.2.dp, LightGoldColor.copy(alpha = 0.6f), shape = RoundedCornerShape(8.dp))
                     ) {
                         Icon(
                             imageVector = Icons.Default.ArrowBack,
                             contentDescription = "Return",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            tint = LightGoldColor,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "TOWN OF SANCTUARY",
-                            color = LightGoldColor,
-                            fontSize = 13.sp,
+                            text = "MALASUGUE TOWN",
+                            color = Color.White,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Black,
-                            letterSpacing = 1.sp
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Explore & Talk to Slayers | Stage: ${viewModel.runStageLevel}",
-                                color = ImmersiveTextSecondary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                            fontFamily = FontFamily.Serif,
+                            letterSpacing = 1.sp,
+                            style = TextStyle(
+                                shadow = Shadow(
+                                    color = LightGoldColor.copy(alpha = 0.3f),
+                                    blurRadius = 4f
+                                )
                             )
-                        }
+                        )
+                        Text(
+                            text = "Agdao Island • Stage ${viewModel.runStageLevel}",
+                            color = ImmersiveTextSecondary,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     // HERO Profile Button
                     Button(
-                        onClick = { viewModel.showCharacterUi = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF231A12)),
-                        border = BorderStroke(1.dp, LightGoldColor.copy(alpha = 0.5f)),
+                        onClick = {
+                            viewModel.characterUiActiveTab = 0
+                            viewModel.showCharacterUi = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E1C0C)),
+                        border = BorderStroke(1.2.dp, LightGoldColor.copy(alpha = 0.7f)),
                         shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.height(28.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp)
                     ) {
                         Text(
                             text = "🛡️ HERO",
                             color = LightGoldColor,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Black
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.5.sp
                         )
                     }
 
-                    // Balance Gold
-                    Row(
-                        modifier = Modifier
-                            .background(Color(0xFF0C0805), shape = RoundedCornerShape(10.dp))
-                            .border(1.dp, LightGoldColor.copy(alpha = 0.6f), shape = RoundedCornerShape(10.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    // PET Button
+                    Button(
+                        onClick = {
+                            viewModel.characterUiActiveTab = 3 // Pet tab index
+                            viewModel.showCharacterUi = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF132F23)),
+                        border = BorderStroke(1.2.dp, Color(0xFF81C784).copy(alpha = 0.7f)),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp)
                     ) {
-                        Text(text = "🪙", fontSize = 11.sp)
                         Text(
-                            text = "$gold",
-                            color = LightGoldColor,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Black
+                            text = "🐾 PET",
+                            color = Color(0xFF81C784),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.5.sp
                         )
+                    }
+
+                    // PLAYER Button
+                    Button(
+                        onClick = {
+                            viewModel.characterUiActiveTab = 6 // Player tab index
+                            viewModel.showCharacterUi = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E140B)),
+                        border = BorderStroke(1.2.dp, LightGoldColor.copy(alpha = 0.7f)),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text(
+                            text = "👤 PLAYER",
+                            color = LightGoldColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.5.sp
+                        )
+                    }
+
+                    // GOLD Button (Interactive and fixed size to never shrink)
+                    Button(
+                        onClick = {
+                            viewModel.characterUiActiveTab = 4 // Inventory tab index
+                            viewModel.showCharacterUi = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0C0805)),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        border = BorderStroke(
+                            1.5.dp,
+                            Brush.linearGradient(
+                                listOf(Color(0xFFFFD700), Color(0xFFFF8F00), Color(0xFFFFD700))
+                            )
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .widthIn(min = 110.dp)
+                            .height(34.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.wrapContentWidth()
+                        ) {
+                            Text(text = "🪙", fontSize = 13.sp)
+                            Text(
+                                text = "$gold",
+                                color = LightGoldColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.5.sp
+                            )
+                        }
                     }
                 }
             }
@@ -809,11 +997,10 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
                         val cameraOffsetX = drawW / 2f - playerX
                         val cameraOffsetY = drawH / 2f - playerY
 
-                        // --- 1. FLOOR LEVEL: Green lawns and Cobblestone Grass ---
+                        // --- 1. FLOOR LEVEL: Green lawns and Cobblestone Roads ---
                         val townTileWidth = 140f
                         val numCols = (mapSize / townTileWidth).toInt() + 1
-                        val numRows = (mapSize / townTileWidth).toInt() + 1
-                        val townSkin = saveState?.townSkin ?: "default"
+                        val numRows = (mapSizeY / townTileWidth).toInt() + 1
 
                         for (col in 0..numCols) {
                             for (row in 0..numRows) {
@@ -823,33 +1010,163 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                 val screenTy = ty + cameraOffsetY
 
                                 if (screenTx > -townTileWidth && screenTx < drawW + townTileWidth && screenTy > -townTileWidth && screenTy < drawH + townTileWidth) {
-                                    val cx = tx + townTileWidth / 2f
-                                    val cy = ty + townTileWidth / 2f
-                                    
-                                    val isCliff = col == 0 || row == 0 || tx >= mapSize - townTileWidth || ty >= mapSize - townTileWidth
-                                    val isWater = ((cx - 900f) * (cx - 900f) + (cy - 600f) * (cy - 600f)) < 100f * 100f
-                                    
-                                    val isRoad = (kotlin.math.abs(cx - 600f) < 75f && cy in 140f..1050f) ||
-                                                 (kotlin.math.abs(cy - 250f) < 75f && cx in 200f..1000f) ||
-                                                 (kotlin.math.abs(cy - 980f) < 75f && cx in 200f..1000f)
-                                                 
-                                    val tex = when {
-                                        isCliff -> cliffTex
-                                        isWater -> waterTex
-                                        isRoad -> roadTex
-                                        else -> if (townSkin == "hellfire") grassVolcanicTex else grassForestTex
+                                    val tileType = getTileType(col, row, numCols, numRows, mapSize, mapSizeY)
+                                    val tex = when (tileType) {
+                                        "cliff" -> cliffTex
+                                        "road" -> roadTex
+                                        "dirt" -> dirtTex
+                                        "grass" -> grassForestTex
+                                        "flagstone" -> marketplaceFloorTex ?: grassForestTex
+                                        "wall_brick" -> wallBrickTex
+                                        "wall_wood" -> wallWoodTex
+                                        else -> grassForestTex
                                     }
                                     
                                     if (tex != null) {
+                                        // Draw base tile
                                         drawImage(
                                             image = tex,
                                             dstOffset = IntOffset(screenTx.toInt(), screenTy.toInt()),
                                             dstSize = IntSize(townTileWidth.toInt(), townTileWidth.toInt())
                                         )
+
+                                        // Castle wall visual details (3D merlons & drop shadow)
+                                        if (tileType == "cliff") {
+                                            val battlementColor = Color(0xFF262423)
+                                            val outlineColor = Color(0xFF8B6B23).copy(alpha = 0.5f)
+
+                                            // Draw 3 battlement blocks on the upper edge of each wall tile for a 2.5D visual boundary
+                                            repeat(3) { mIdx ->
+                                                val mX = screenTx + mIdx * (townTileWidth / 3f) + 5f
+                                                drawRect(
+                                                    color = battlementColor,
+                                                    topLeft = Offset(mX, screenTy.toFloat() - 6f),
+                                                    size = Size(townTileWidth / 3f - 10f, 10f)
+                                                )
+                                                drawRect(
+                                                    color = outlineColor,
+                                                    topLeft = Offset(mX, screenTy.toFloat() - 6f),
+                                                    size = Size(townTileWidth / 3f - 10f, 10f),
+                                                    style = Stroke(1.dp.toPx())
+                                                )
+                                            }
+
+                                            // Draw bottom shadow representing wall height
+                                            drawRect(
+                                                color = Color(0x55000000),
+                                                topLeft = Offset(screenTx.toFloat(), screenTy + townTileWidth - 14f),
+                                                size = Size(townTileWidth, 14f)
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
+
+                        // --- 1.5. DRAW PLAZA CIRCLE AND GOLD TRIM ON TOP OF BASE TILES ---
+                        val plazaCenterX = centerX + cameraOffsetX
+                        val plazaCenterY = centerY + cameraOffsetY
+                        val plazaRadius = 280f
+
+                        // Smooth Circular Plaza Clip Mask
+                        try {
+                            val circlePath = Path().apply {
+                                addOval(androidx.compose.ui.geometry.Rect(
+                                    center = Offset(plazaCenterX, plazaCenterY),
+                                    radius = plazaRadius
+                                ))
+                            }
+
+                            clipPath(circlePath) {
+                                val gridStartX = ((centerX - plazaRadius) / townTileWidth).toInt() - 1
+                                val gridEndX = ((centerX + plazaRadius) / townTileWidth).toInt() + 1
+                                val gridStartY = ((centerY - plazaRadius) / townTileWidth).toInt() - 1
+                                val gridEndY = ((centerY + plazaRadius) / townTileWidth).toInt() + 1
+
+                                for (col in gridStartX..gridEndX) {
+                                    for (row in gridStartY..gridEndY) {
+                                        val tx = col * townTileWidth
+                                        val ty = row * townTileWidth
+                                        val screenTx = tx + cameraOffsetX
+                                        val screenTy = ty + cameraOffsetY
+                                        if (marketplaceFloorTex != null) {
+                                            drawImage(
+                                                image = marketplaceFloorTex,
+                                                dstOffset = IntOffset(screenTx.toInt(), screenTy.toInt()),
+                                                dstSize = IntSize(townTileWidth.toInt(), townTileWidth.toInt())
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            // Fallback: draw solid plaza backing if clipPath fails
+                            drawCircle(
+                                color = Color(0xFF1E140B),
+                                radius = plazaRadius,
+                                center = Offset(plazaCenterX, plazaCenterY)
+                            )
+                        }
+
+                        // Smooth Gold Star border ring clip mask
+                        try {
+                            val goldRingPath = Path().apply {
+                                addOval(androidx.compose.ui.geometry.Rect(
+                                    center = Offset(plazaCenterX, plazaCenterY),
+                                    radius = plazaRadius
+                                ))
+                                addOval(androidx.compose.ui.geometry.Rect(
+                                    center = Offset(plazaCenterX, plazaCenterY),
+                                    radius = plazaRadius - 20f
+                                ))
+                                fillType = PathFillType.EvenOdd
+                            }
+
+                            clipPath(goldRingPath) {
+                                val gridStartX = ((centerX - plazaRadius) / townTileWidth).toInt() - 1
+                                val gridEndX = ((centerX + plazaRadius) / townTileWidth).toInt() + 1
+                                val gridStartY = ((centerY - plazaRadius) / townTileWidth).toInt() - 1
+                                val gridEndY = ((centerY + plazaRadius) / townTileWidth).toInt() + 1
+
+                                for (col in gridStartX..gridEndX) {
+                                    for (row in gridStartY..gridEndY) {
+                                        val tx = col * townTileWidth
+                                        val ty = row * townTileWidth
+                                        val screenTx = tx + cameraOffsetX
+                                        val screenTy = ty + cameraOffsetY
+                                        if (plazaGoldTex != null) {
+                                            drawImage(
+                                                image = plazaGoldTex,
+                                                dstOffset = IntOffset(screenTx.toInt(), screenTy.toInt()),
+                                                dstSize = IntSize(townTileWidth.toInt(), townTileWidth.toInt())
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            // Fallback: draw a flat gold stroke ring if clipPath EvenOdd fails
+                            drawCircle(
+                                color = Color(0xFFD4AF37),
+                                radius = plazaRadius - 10f,
+                                center = Offset(plazaCenterX, plazaCenterY),
+                                style = Stroke(width = 20f)
+                            )
+                        }
+
+                        // Fine Gold outline strokes to frame the plaza beautifully
+                        drawCircle(
+                            color = Color(0xFFD4AF37), // Premium Gold
+                            radius = plazaRadius,
+                            center = Offset(plazaCenterX, plazaCenterY),
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color(0xFFD4AF37),
+                            radius = plazaRadius - 20f,
+                            center = Offset(plazaCenterX, plazaCenterY),
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
 
                         // --- 2. DECORATIVE TALL GRASS AND OBJECTS ---
                         townTallGrass.forEach { grassPos ->
@@ -862,6 +1179,27 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                     dstOffset = IntOffset((gx - 20f).toInt(), (gy - 20f).toInt()),
                                     dstSize = IntSize(40, 40)
                                 )
+                            }
+                        }
+
+                        // --- 2.2. DECORATIVE FLOWERS ---
+                        townFlowers.forEach { flowerPos ->
+                            val fx = flowerPos.x + cameraOffsetX
+                            val fy = flowerPos.y + cameraOffsetY
+                            if (fx > -20 && fx < drawW + 20 && fy > -20 && fy < drawH + 20) {
+                                // Draw a stem/leaves
+                                drawLine(Color(0xFF2E7D32), Offset(fx, fy), Offset(fx, fy + 8f), strokeWidth = 2f)
+                                // Draw petals (a small cluster)
+                                val petalColor = when (((flowerPos.x + flowerPos.y).toInt() % 3)) {
+                                    0 -> Color(0xFFFF4081) // Pink
+                                    1 -> Color(0xFFFFEB3B) // Yellow
+                                    else -> Color(0xFFE040FB) // Purple
+                                }
+                                drawCircle(petalColor, radius = 4f, center = Offset(fx - 2f, fy - 2f))
+                                drawCircle(petalColor, radius = 4f, center = Offset(fx + 2f, fy - 2f))
+                                drawCircle(petalColor, radius = 4f, center = Offset(fx, fy + 2f))
+                                // Center
+                                drawCircle(Color.White, radius = 2.5f, center = Offset(fx, fy - 1f))
                             }
                         }
 
@@ -902,7 +1240,27 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                 }
                             }
                         }
-                    
+
+                        // --- 2.8. ELEGANT GOLDEN ROAD BORDERS ---
+                        val roadBorderColor = Color(0xFFD4AF37).copy(alpha = 0.8f) // Premium Gold
+                        val borderStroke = 3.dp.toPx()
+                        
+                        // North-South Highway left/right borders (excluding intersection and central circular plaza)
+                        // Top segment
+                        drawLine(roadBorderColor, Offset(centerX - 140f + cameraOffsetX, 0f + cameraOffsetY), Offset(centerX - 140f + cameraOffsetX, centerY - 280f + cameraOffsetY), borderStroke)
+                        drawLine(roadBorderColor, Offset(centerX + 140f + cameraOffsetX, 0f + cameraOffsetY), Offset(centerX + 140f + cameraOffsetX, centerY - 280f + cameraOffsetY), borderStroke)
+                        // Bottom segment
+                        drawLine(roadBorderColor, Offset(centerX - 140f + cameraOffsetX, centerY + 280f + cameraOffsetY), Offset(centerX - 140f + cameraOffsetX, mapSizeY + cameraOffsetY), borderStroke)
+                        drawLine(roadBorderColor, Offset(centerX + 140f + cameraOffsetX, centerY + 280f + cameraOffsetY), Offset(centerX + 140f + cameraOffsetX, mapSizeY + cameraOffsetY), borderStroke)
+                        
+                        // East-West Highway top/bottom borders (excluding intersection and central circular plaza)
+                        // Left segment
+                        drawLine(roadBorderColor, Offset(0f + cameraOffsetX, centerY - 140f + cameraOffsetY), Offset(centerX - 280f + cameraOffsetX, centerY - 140f + cameraOffsetY), borderStroke)
+                        drawLine(roadBorderColor, Offset(0f + cameraOffsetX, centerY + 140f + cameraOffsetY), Offset(centerX - 280f + cameraOffsetX, centerY + 140f + cameraOffsetY), borderStroke)
+                        // Right segment
+                        drawLine(roadBorderColor, Offset(centerX + 280f + cameraOffsetX, centerY - 140f + cameraOffsetY), Offset(mapSize + cameraOffsetX, centerY - 140f + cameraOffsetY), borderStroke)
+                        drawLine(roadBorderColor, Offset(centerX + 280f + cameraOffsetX, centerY + 140f + cameraOffsetY), Offset(mapSize + cameraOffsetX, centerY + 140f + cameraOffsetY), borderStroke)
+
                     // --- 3. STRUCTURE GROUND FLOORS & TILES INTERIORS ---
                     structures.forEach { s ->
                         val sx = s.x + cameraOffsetX
@@ -918,6 +1276,43 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                     dstOffset = IntOffset((sx - s.radius).toInt(), (sy - s.radius).toInt()),
                                     dstSize = IntSize((s.radius * 2).toInt(), (s.radius * 2).toInt())
                                 )
+                                
+                                // Add glow effect for street lamp
+                                if (s.name == "Street Lamp") {
+                                    val pulse = 0.9f + cos(playerTick * 3f) * 0.1f
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(Color(0x88FFEB3B), Color(0x22FFEB3B), Color(0x00FFEB3B)),
+                                            center = Offset(sx, sy - s.radius * 0.3f), // Glow from the top lamp portion
+                                            radius = 90f * pulse
+                                        ),
+                                        radius = 90f * pulse,
+                                        center = Offset(sx, sy - s.radius * 0.3f)
+                                    )
+                                }
+
+                                // Overlay active crimson swirling portal effect on top of Celestial Portal image!
+                                if (s.name == "Celestial Portal") {
+                                    val swirlBreathe = 0.95f + kotlin.math.cos(playerTick * 5f) * 0.08f
+                                    val swirlRad = s.radius * 0.45f * swirlBreathe
+                                    // Pulse red/crimson center portal core
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(Color(0xFFFF1744), Color(0xFFD50000), Color.Transparent),
+                                            center = Offset(sx, sy),
+                                            radius = swirlRad * 1.3f
+                                        ),
+                                        radius = swirlRad,
+                                        center = Offset(sx, sy)
+                                    )
+                                    // Spin crimson sparkles ring
+                                    drawCircle(
+                                        color = Color(0xFFFF8A80).copy(alpha = 0.7f),
+                                        radius = swirlRad * 0.7f,
+                                        center = Offset(sx, sy),
+                                        style = Stroke(width = 3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f), playerTick * -80f))
+                                    )
+                                }
                             } else {
                                 // Fallback to procedural vector shape!
                                 when (s.name) {
@@ -1280,18 +1675,51 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                         // Attuning spark rings
                                         drawCircle(Color.White.copy(alpha = 0.6f), radius = 5f, center = Offset(prismX, prismY))
                                     }
+                                    "North Teleporter", "South Teleporter", "East Teleporter", "West Teleporter" -> {
+                                        val isClosed = s.name != "North Teleporter" && s.name != "South Teleporter"
+                                        // Pad outer ring
+                                        drawCircle(
+                                            color = if (isClosed) Color(0x66424242) else Color(0x9900E5FF),
+                                            radius = s.radius,
+                                            center = Offset(sx, sy)
+                                        )
+                                        drawCircle(
+                                            color = if (isClosed) Color(0xFF757575) else Color(0xFFFFD700),
+                                            radius = s.radius,
+                                            center = Offset(sx, sy),
+                                            style = Stroke(3.dp.toPx())
+                                        )
+                                        // Swirling effect inside
+                                        val swirlBreathe = 0.95f + kotlin.math.cos(playerTick * 4f) * 0.05f
+                                        val swirlRad = s.radius * 0.7f * swirlBreathe
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = if (isClosed) {
+                                                    listOf(Color(0xFF303030), Color(0xFF121212))
+                                                } else {
+                                                    listOf(Color(0xFF00E5FF), Color(0xFF006064), Color(0xFF000000))
+                                                },
+                                                center = Offset(sx, sy),
+                                                radius = swirlRad * 1.2f
+                                            ),
+                                            radius = swirlRad,
+                                            center = Offset(sx, sy)
+                                        )
+                                    }
                                 }
                             }
 
                             // Structure Banner labels
-                            drawContext.canvas.nativeCanvas.apply {
-                                structureLabelPaint.textSize = 10.dp.toPx()
-                                drawText(
-                                    s.name.uppercase(),
-                                    sx,
-                                    sy + s.radius + 18f,
-                                    structureLabelPaint
-                                )
+                            if (s.name != "Street Lamp") {
+                                drawContext.canvas.nativeCanvas.apply {
+                                    structureLabelPaint.textSize = 10.dp.toPx()
+                                    drawText(
+                                        s.name.uppercase(),
+                                        sx,
+                                        sy + s.radius + 18f,
+                                        structureLabelPaint
+                                    )
+                                }
                             }
                         }
                     }
@@ -1878,6 +2306,45 @@ fun TownScreen(viewModel: GameViewModel, saveState: SaveState?) {
                                 }
 
                                 when (activeStruct.name) {
+                                    "North Teleporter" -> {
+                                        Button(
+                                            onClick = { viewModel.navigateTo(ScreenState.Marketplace) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E5FF)),
+                                            modifier = Modifier.fillMaxWidth().height(32.dp),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "🌀 ENTER MARKETPLACE",
+                                                color = Color.Black,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.Black
+                                            )
+                                        }
+                                    }
+                                    "South Teleporter" -> {
+                                        Button(
+                                            onClick = { viewModel.navigateTo(ScreenState.LeodonesResidence) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E5FF)),
+                                            modifier = Modifier.fillMaxWidth().height(32.dp),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "🌀 ENTER LEODONES RESIDENCE",
+                                                color = Color.Black,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.Black
+                                            )
+                                        }
+                                    }
+                                    "East Teleporter", "West Teleporter" -> {
+                                        Text(
+                                            text = "Path closed. Work in progress!",
+                                            color = Color.LightGray,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(vertical = 4.dp)
+                                        )
+                                    }
                                     "Celestial Portal" -> {
                                         Button(
                                             onClick = { activeMenuSheet = "portal" },
@@ -2402,7 +2869,15 @@ fun PortalZone(viewModel: GameViewModel, saveState: SaveState?) {
                     modifier = Modifier
                         .width(115.dp)
                         .height(72.dp)
-                        .clickable { viewModel.selectedPortalTheme = theme },
+                        .clickable {
+                            viewModel.selectedPortalTheme = theme
+                            val saved = saveState
+                            if (saved != null && saved.hasActiveRun && saved.runMapTheme == theme.name) {
+                                viewModel.isResumePending = true
+                            } else {
+                                viewModel.isResumePending = false
+                            }
+                        },
                     colors = CardDefaults.cardColors(
                         containerColor = if (isSelected) Color(0xFF6A0DAD) else Color(0xFF160F0C)
                     ),
@@ -2664,7 +3139,7 @@ fun PortalZone(viewModel: GameViewModel, saveState: SaveState?) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 slots.forEach { (slotName, itemId) ->
-                    val item = EquipmentCatalog.items.find { it.id == itemId }
+                    val item = EquipmentCatalog.findItem(itemId)
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -2673,7 +3148,7 @@ fun PortalZone(viewModel: GameViewModel, saveState: SaveState?) {
                             .padding(4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(text = item?.emoji ?: "âŒ", fontSize = 15.sp)
+                        Text(text = item?.emoji ?: "❌", fontSize = 15.sp)
                         Text(
                             text = slotName.uppercase(),
                             color = ImmersiveTextSecondary,
@@ -2694,6 +3169,7 @@ fun PortalZone(viewModel: GameViewModel, saveState: SaveState?) {
 
 @Composable
 fun WeaponsDealerZone(viewModel: GameViewModel, saveState: SaveState?) {
+    var imbuingItemId by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf("Weapon") } // "Weapon", "Armor", "Headgear", "Gauntlets", "Boots", "Accessory"
     val categories = listOf(
         Pair("Weapon", "⚔️"),
@@ -2733,7 +3209,9 @@ fun WeaponsDealerZone(viewModel: GameViewModel, saveState: SaveState?) {
             }
         }
 
-        val filteredItems = EquipmentCatalog.items.filter { it.category == selectedCategory }
+        val filteredItems = EquipmentCatalog.items
+            .filter { it.category == selectedCategory }
+            .map { baseItem -> EquipmentCatalog.findItem(baseItem.id + "_forged") ?: baseItem }
 
         LazyColumn(
             modifier = Modifier
@@ -2847,7 +3325,36 @@ fun WeaponsDealerZone(viewModel: GameViewModel, saveState: SaveState?) {
                                 )
                             }
                         } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val imbuedElem = viewModel.getItemElement(item.id)
+                                Box(
+                                    modifier = Modifier
+                                        .background(Color(0xFF0F0806), RoundedCornerShape(6.dp))
+                                        .border(0.5.dp, Color(imbuedElem.colorHex).copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Imbued: ${imbuedElem.displayName}",
+                                        color = Color(imbuedElem.colorHex),
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                
+                                Button(
+                                    onClick = { imbuingItemId = item.id },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4A148C)),
+                                    border = BorderStroke(1.dp, Color(0xFF8E24AA)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.height(30.dp)
+                                ) {
+                                    Text(text = "IMBUE", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+
                                 if (isEquipped) {
                                     Button(
                                         onClick = { viewModel.unequipEquipmentItem(item.id) },
@@ -2866,8 +3373,157 @@ fun WeaponsDealerZone(viewModel: GameViewModel, saveState: SaveState?) {
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier.height(30.dp)
                                     ) {
-                                        Text(text = "EQUIP IN SLOT", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                        Text(text = "EQUIP", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (imbuingItemId != null) {
+        val targetItemId = imbuingItemId!!
+        val targetItem = EquipmentCatalog.findItem(targetItemId)
+        
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.85f))
+                .clickable { imbuingItemId = null },
+            contentAlignment = Alignment.Center
+        ) {
+            WoodGoldCard(
+                modifier = Modifier
+                    .fillMaxWidth(0.9f)
+                    .heightIn(max = 480.dp)
+                    .clickable(enabled = false) {},
+                isHighlight = true
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "🌋 Randy's Element Imbuing Altar",
+                            color = LightGoldColor,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        IconButton(onClick = { imbuingItemId = null }) {
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                        }
+                    }
+                    
+                    Text(
+                        text = "Imbue element to: ${targetItem?.name ?: targetItemId}",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    
+                    Text(
+                        text = "Cost: 🪙 500 Gold Seeds. Imbuing adds elemental damage bonus +15% and grants 15% elemental resistance against matched incoming monster attacks.",
+                        color = ImmersiveTextSecondary,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp
+                    )
+                    
+                    HorizontalDivider(color = ImmersiveBorder, thickness = 1.dp)
+                    
+                    val elements = DamageElement.values()
+                    val goldBalance = saveState?.gold ?: 0
+                    val canAfford = goldBalance >= 500
+                    
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(elements) { elem ->
+                            val elemColor = Color(elem.colorHex)
+                            val isCurrent = viewModel.getItemElement(targetItemId) == elem
+                            
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (isCurrent) Color(0xFF2A1B0D) else Color(0xFF0F0806),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (isCurrent) LightGoldColor else ImmersiveBorder,
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable(enabled = canAfford && !isCurrent) {
+                                        viewModel.imbueItemWithElement(targetItemId, elem)
+                                        imbuingItemId = null
+                                    }
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val emoji = when (elem) {
+                                        DamageElement.PHYSICAL -> "⚔️"
+                                        DamageElement.FIRE -> "🔥"
+                                        DamageElement.ICE -> "❄️"
+                                        DamageElement.LIGHTNING -> "⚡"
+                                        DamageElement.WATER -> "💧"
+                                        DamageElement.WIND -> "🌪️"
+                                        DamageElement.EARTH -> "⛰️"
+                                        DamageElement.LIGHT -> "✨"
+                                        DamageElement.DARK -> "🔮"
+                                        DamageElement.POISON -> "🧪"
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .background(elemColor.copy(0.15f), shape = RoundedCornerShape(4.dp))
+                                            .border(1.dp, elemColor, shape = RoundedCornerShape(4.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(emoji, fontSize = 12.sp)
+                                    }
+                                    Text(
+                                        text = elem.displayName.uppercase(),
+                                        color = elemColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                                
+                                if (isCurrent) {
+                                    Text(
+                                        "CURRENT",
+                                        color = LightGoldColor,
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                } else if (!canAfford) {
+                                    Text(
+                                        "LOCKED (NEED GOLD)",
+                                        color = Color.Red.copy(0.7f),
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else {
+                                    Text(
+                                        "IMBUE",
+                                        color = Color(0xFF4CAF50),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -3252,6 +3908,10 @@ fun TownUpgradesZone(
     // Tab state
     var activeTab by remember { mutableStateOf("upgrades") } // "upgrades", "customization"
 
+    var showUpgradeSurge by remember { mutableStateOf(false) }
+    var surgingUpgradeName by remember { mutableStateOf("") }
+    val coroutineScope = rememberCoroutineScope()
+
     // Cheapest upgrade is 5000 gold
     fun getUpgradeCost(type: String, currentLvl: Int): Int? {
         if (currentLvl >= 5) return null // Max reached
@@ -3445,7 +4105,15 @@ fun TownUpgradesZone(
 
                                     if (cost != null && !isLocked) {
                                         Button(
-                                            onClick = { viewModel.purchaseTownUpgrade(type, cost) },
+                                            onClick = {
+                                                viewModel.purchaseTownUpgrade(type, cost)
+                                                surgingUpgradeName = name
+                                                showUpgradeSurge = true
+                                                coroutineScope.launch {
+                                                    delay(1800)
+                                                    showUpgradeSurge = false
+                                                }
+                                            },
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = if (gold >= cost) Color(0xFF2E7D32) else Color(0xFF3E2723)
                                             ),
@@ -3677,11 +4345,65 @@ fun TownUpgradesZone(
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = "ðŸ—‘ï¸ CLEAR ALL PLACED DECORATIONS",
+                        text = "🗑️ CLEAR ALL PLACED DECORATIONS",
                         color = Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Black
                     )
+                }
+            }
+        }
+
+        if (showUpgradeSurge) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { showUpgradeSurge = false }
+            ) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F0B09)),
+                    border = BorderStroke(2.dp, Color(0xFFC5A059)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .width(280.dp)
+                        .padding(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "ENERGY SURGE ACTIVATED!",
+                            color = Color(0xFF00E676),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Black,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = surgingUpgradeName,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        
+                        JuicyLottieAnimation(
+                            assetName = "obelisk_upgrade.json",
+                            modifier = Modifier.size(140.dp)
+                        )
+                        
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "OBELISK UPGRADED SUCCESSFULLY",
+                            color = LightGoldColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
@@ -3694,6 +4416,7 @@ fun TownHeroSelectZone(
     saveState: SaveState?,
     onCloseSheet: () -> Unit
 ) {
+    var showPetSelectOverlay by remember { mutableStateOf(false) }
     val characters = HeroType.values()
     var selectedIndex by remember { mutableStateOf(characters.indexOf(viewModel.selectedHero).coerceAtLeast(0)) }
     val hero = characters[selectedIndex]
@@ -3909,6 +4632,135 @@ fun TownHeroSelectZone(
                         CustomStatBar("Iron Defense", hero.baseArmor, 8f, Color(0xFF00ACC1))
                         CustomStatBar("Regen Recovery", hero.baseRegen, 3f, Color(0xFF43A047))
                     }
+
+                    // Element Affinity & Upgrade Block
+                    val elem = hero.primaryElement
+                    val elemLvl = viewModel.getHeroElementLevel(hero)
+                    val cost = elemLvl * 150
+                    val canUpgradeAffinity = isUnlocked && (saveState?.gold ?: 0) >= cost && elemLvl < 50
+                    
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "ELEMENT AFFINITY: ${elem.displayName.uppercase()}",
+                        color = Color(elem.colorHex),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Level $elemLvl / 50 (+${"%.1f".format((elemLvl - 1) * 2.5f)}% DMG)", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            if (elemLvl >= 50) {
+                                Text("MAX LEVEL REACHED 🌟", color = LightGoldColor, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            } else {
+                                Text("Upgrade: 🪙 $cost Gold Seeds", color = ImmersiveTextSecondary, fontSize = 9.sp)
+                            }
+                        }
+                        
+                        if (elemLvl < 50) {
+                            Button(
+                                onClick = { viewModel.upgradeElementAffinity(hero) },
+                                enabled = canUpgradeAffinity,
+                                colors = ButtonDefaults.buttonColors(containerColor = if (canUpgradeAffinity) Color(0xFF1E5230) else Color(0xFF1E140B)),
+                                border = BorderStroke(1.dp, if (canUpgradeAffinity) Color(0xFF43A047) else Color.Gray.copy(alpha = 0.3f)),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text("UPGRADE", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    
+                    // Display passives list
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val passives = listOf(
+                            Triple(10, "Elemental Core", "Boosts element signature damage by +15%"),
+                            Triple(20, "Elemental Guard", "Periodically spawns orbiting element barrier particles dealing heavy damage"),
+                            Triple(30, "Elemental Overload", "30% chance on elemental attack to trigger splash damage explosion"),
+                            Triple(40, "Elemental Infusion", "40% chance on hit to trigger element storm pool and restore HP"),
+                            Triple(50, "Elemental Ascension", "+15% Max HP, +15% Speed, +15% Cooldown Haste, +35% elemental damage")
+                        )
+                        passives.forEach { (lvl, title, desc) ->
+                            val isPassiveUnlocked = elemLvl >= lvl
+                            val textColor = if (isPassiveUnlocked) Color.White else Color.Gray.copy(alpha = 0.7f)
+                            val badgeColor = if (isPassiveUnlocked) Color(elem.colorHex) else Color(0xFF1E140C)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFF0F0806), shape = RoundedCornerShape(6.dp))
+                                    .border(0.5.dp, if (isPassiveUnlocked) LightGoldColor.copy(alpha = 0.5f) else ImmersiveBorder, shape = RoundedCornerShape(6.dp))
+                                    .padding(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(badgeColor, shape = RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Lvl $lvl", color = if (isPassiveUnlocked) Color.White else Color.Gray, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(title, color = textColor, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    Text(desc, color = textColor.copy(0.6f), fontSize = 8.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    // Pet Selector/Switch Button Block
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "🐾 ACTIVE COMPANION PET:",
+                        color = LightGoldColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF140D09), shape = RoundedCornerShape(10.dp))
+                            .border(1.dp, ImmersiveBorder, shape = RoundedCornerShape(10.dp))
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        val pet = viewModel.selectedCompanion
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .background(pet.color.copy(0.2f), shape = RoundedCornerShape(8.dp))
+                                    .border(1.dp, pet.color, shape = RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("🐾", fontSize = 16.sp)
+                            }
+                            Column {
+                                Text(pet.displayName.uppercase(), color = pet.color, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                Text("Lvl ${viewModel.getPetLevel(pet)} Supporter", color = Color.White.copy(0.7f), fontSize = 9.sp)
+                            }
+                        }
+                        
+                        if (isUnlocked) {
+                            Button(
+                                onClick = { showPetSelectOverlay = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5C3818)),
+                                border = BorderStroke(1.dp, LightGoldColor),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text("SWITCH PET", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -4007,6 +4859,128 @@ fun TownHeroSelectZone(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 9.sp
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPetSelectOverlay) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.85f))
+                .clickable { showPetSelectOverlay = false },
+            contentAlignment = Alignment.Center
+        ) {
+            WoodGoldCard(
+                modifier = Modifier
+                    .fillMaxWidth(0.9f)
+                    .heightIn(max = 450.dp)
+                    .clickable(enabled = false) {},
+                isHighlight = true
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "🐾 SELECT COMPANION PET",
+                            color = LightGoldColor,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        IconButton(onClick = { showPetSelectOverlay = false }) {
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                        }
+                    }
+                    
+                    HorizontalDivider(color = ImmersiveBorder, thickness = 1.dp)
+                    
+                    val companionsList = CompanionType.values()
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(companionsList) { comp ->
+                            val petUnlocked = when (comp) {
+                                CompanionType.GRIMMY, CompanionType.GOLEM -> true
+                                CompanionType.FENIX -> saveState?.unlockedFenix == true
+                                CompanionType.PIXIE -> saveState?.unlockedPixie == true
+                                CompanionType.PANDA -> saveState?.unlockedPet5 == true
+                                CompanionType.DRAGONET -> saveState?.unlockedPet6 == true
+                                CompanionType.FROSTY -> saveState?.unlockedPet7 == true
+                                CompanionType.VOID_NEKO -> saveState?.unlockedPet8 == true
+                                CompanionType.CYBER_PUP -> saveState?.unlockedPet9 == true
+                                CompanionType.GOLD_PIGGY -> saveState?.unlockedPet10 == true
+                                CompanionType.GOOPY -> saveState?.unlockedPet11 == true
+                                CompanionType.SHADOW_OWL -> saveState?.unlockedPet12 == true
+                            }
+                            val isSelected = viewModel.selectedCompanion == comp
+                            
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (isSelected) Color(0xFF2A1B0D) else Color(0xFF0F0806),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (isSelected) LightGoldColor else if (petUnlocked) ImmersiveBorder else Color.Red.copy(0.4f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable(enabled = petUnlocked) {
+                                        viewModel.selectedCompanion = comp
+                                        showPetSelectOverlay = false
+                                    }
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .background(comp.color.copy(0.15f), shape = RoundedCornerShape(6.dp))
+                                        .border(1.5.dp, comp.color, shape = RoundedCornerShape(6.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(if (petUnlocked) "🐾" else "🔒", fontSize = 16.sp)
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = comp.displayName.uppercase(),
+                                            color = if (petUnlocked) comp.color else Color.Gray,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (!petUnlocked) {
+                                            Text(
+                                                text = "🪙 ${comp.unlockCost}",
+                                                color = LightGoldColor,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = comp.passiveDesc,
+                                        color = if (petUnlocked) Color.White.copy(0.7f) else Color.Gray,
+                                        fontSize = 8.sp,
+                                        lineHeight = 10.sp
+                                    )
+                                }
+                                if (isSelected) {
+                                    Text("ACTIVE", color = Color(0xFF4CAF50), fontSize = 8.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
                         }
                     }
                 }

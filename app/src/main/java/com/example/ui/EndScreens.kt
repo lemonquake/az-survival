@@ -31,6 +31,13 @@ fun GameOverScreen(viewModel: GameViewModel) {
         verticalArrangement = Arrangement.Center
     ) {
         WoodGoldCard(modifier = Modifier.fillMaxWidth(), isHighlight = true) {
+            JuicyLottieAnimation(
+                assetName = "defeat_screen.json",
+                modifier = Modifier
+                    .size(120.dp)
+                    .align(Alignment.CenterHorizontally)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = "DEFEAT",
                 color = CrimsonAccentColor,
@@ -99,6 +106,13 @@ fun GameVictoryScreen(viewModel: GameViewModel) {
         verticalArrangement = Arrangement.Center
     ) {
         WoodGoldCard(modifier = Modifier.fillMaxWidth(), isHighlight = true) {
+            JuicyLottieAnimation(
+                assetName = "victory_screen.json",
+                modifier = Modifier
+                    .size(120.dp)
+                    .align(Alignment.CenterHorizontally)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = "GLORIOUS VICTORY!",
                 color = DeepGoldColor,
